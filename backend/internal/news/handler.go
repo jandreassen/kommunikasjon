@@ -1,0 +1,110 @@
+package news
+
+import (
+	"encoding/json"
+	"log"
+	"net/http"
+	"strconv"
+)
+
+// Handler handles HTTP requests for the news module
+type Handler struct {
+	repo *Repository
+}
+
+// NewHandler creates a new news handler
+func NewHandler(repo *Repository) *Handler {
+	return &Handler{repo: repo}
+}
+
+// GetPosts handles GET /api/news/posts
+// Returns paginated list of posts with aggregated metadata
+func (h *Handler) GetPosts(w http.ResponseWriter, r *http.Request) {
+	// Only accept GET requests
+	if r.Method != http.MethodGet {
+		h.writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed")
+		return
+	}
+
+	// Parse query parameters
+	filters := PostFilters{
+		Category:  r.URL.Query().Get("category"),
+		Priority:  r.URL.Query().Get("priority"),
+		Search:    r.URL.Query().Get("search"),
+		SegmentID: r.URL.Query().Get("segmentId"),
+		Page:      parseIntParam(r.URL.Query().Get("page"), 1),
+		PageSize:  parseIntParam(r.URL.Query().Get("pageSize"), 20),
+	}
+
+	// Validate priority if provided
+	if filters.Priority != "" {
+		if !isValidPriority(filters.Priority) {
+			h.writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid priority value")
+			return
+		}
+	}
+
+	// Fetch posts from repository
+	posts, totalCount, err := h.repo.GetPosts(r.Context(), filters)
+	if err != nil {
+		log.Printf("Error fetching posts: %v", err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to fetch posts")
+		return
+	}
+
+	// Calculate pagination metadata
+	totalPages := (totalCount + filters.PageSize - 1) / filters.PageSize
+	if totalPages == 0 {
+		totalPages = 1
+	}
+
+	// Build response
+	response := GetPostsResponse{
+		Items:      posts,
+		Page:       filters.Page,
+		PageSize:   filters.PageSize,
+		TotalItems: totalCount,
+		TotalPages: totalPages,
+	}
+
+	// Handle empty results
+	if response.Items == nil {
+		response.Items = []PostListItem{}
+	}
+
+	// Write JSON response
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		log.Printf("Error encoding response: %v", err)
+	}
+}
+
+// writeError writes a standardized error response
+func (h *Handler) writeError(w http.ResponseWriter, statusCode int, errorCode, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(statusCode)
+	json.NewEncoder(w).Encode(ApiError{
+		Error:   errorCode,
+		Message: message,
+	})
+}
+
+// parseIntParam parses an integer query parameter with a default value
+func parseIntParam(param string, defaultValue int) int {
+	if param == "" {
+		return defaultValue
+	}
+	val, err := strconv.Atoi(param)
+	if err != nil || val < 1 {
+		return defaultValue
+	}
+	return val
+}
+
+// isValidPriority checks if a priority string is valid
+func isValidPriority(priority string) bool {
+	return priority == string(PriorityNormal) ||
+		priority == string(PriorityImportant) ||
+		priority == string(PriorityCritical)
+}

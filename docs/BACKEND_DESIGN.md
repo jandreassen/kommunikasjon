@@ -393,3 +393,60 @@ Arkivering/levetid:
 felt expires_at for automatisk skjuling i feed.
 
 Disse skal ikke implementeres før grunnfunksjonaliteten (GET/POST posts, comments, reactions, read receipts) er på plass.
+
+---
+
+## 8. Implementasjonsstatus
+
+**Dato:** 2025-11-25
+
+### ✅ Implementert
+
+- **Database-struktur:**
+  - Alle tabeller opprettet (news_posts, news_segments, news_post_segments, news_comments, news_reactions, news_read_receipts)
+  - Indexes og RLS-policies er på plass
+  - Seed-data for utviklingstesting
+
+- **Backend-arkitektur:**
+  - Go-prosjekt med Chi router v5
+  - Repository pattern for datahåndtering
+  - RLS middleware for multi-tenant isolasjon
+  - Database connection management
+
+- **Endepunkter:**
+  - `GET /api/news/posts` – Henter liste over posts med filtrering (category, priority, search), paginering, og aggregert metadata (kommentarer, reaksjoner, lesinger)
+
+### 🔄 Registrert (placeholder, returnerer 501 Not Implemented)
+
+- `GET /api/news/posts/{id}` – Hent enkeltpost med stats
+- `POST /api/news/posts` – Opprett post
+- `PATCH /api/news/posts/{id}` – Oppdater post
+- `DELETE /api/news/posts/{id}` – Slett post
+- `GET /api/news/posts/{id}/comments` – List kommentarer
+- `POST /api/news/posts/{id}/comments` – Opprett kommentar
+- `DELETE /api/news/comments/{commentId}` – Slett kommentar
+- `POST /api/news/posts/{id}/reactions` – Legg til reaksjon
+- `DELETE /api/news/reactions/{reactionId}` – Fjern reaksjon
+- `POST /api/news/posts/{id}/read` – Marker som lest
+- `GET /api/news/posts/{id}/stats` – Hent post-statistikk
+- `GET /api/news/stats/overview` – Oversiktsstatistikk
+- `GET /api/news/segments` – List segmenter
+
+### 📝 Neste steg
+
+1. Implementere `GET /api/news/posts/{id}` med aggregert statistikk
+2. Implementere POST/PATCH/DELETE for posts (krever autentisering og rollesjekk)
+3. Implementere kommentarer
+4. Implementere reaksjoner
+5. Implementere read receipts
+6. Implementere statistikkendepunkter
+7. Implementere segmenthåndtering
+8. Integrere JWT-autentisering (erstatte X-Company-ID header)
+
+### 🔧 Teknisk stack
+
+- **Språk:** Go 1.21+
+- **Router:** Chi v5
+- **Database:** PostgreSQL 15+ med RLS
+- **Driver:** lib/pq
+- **Arkitektur:** Repository pattern, clean separation of concerns
