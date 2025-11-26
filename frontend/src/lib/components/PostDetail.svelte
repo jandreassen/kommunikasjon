@@ -2,9 +2,14 @@
 <!-- Gjenbrukbar komponent for full visning av en post. Brukes både i modal og fullside-visning. -->
 <script lang="ts">
 	import { User, Calendar, MessageCircle, Eye, ThumbsUp, Heart, Smile, Pin } from 'lucide-svelte';
-	import type { PostDetail as PostDetailType } from '$lib/api/news';
+	import type { Post, PostStats } from '$lib/types';
 
-	export let post: PostDetailType;
+	interface Props {
+		post: Post;
+		stats: PostStats;
+	}
+
+	let { post, stats }: Props = $props();
 
 	const formatDate = (dateString: string) => {
 		const date = new Date(dateString);
@@ -55,7 +60,9 @@
 	</p>
 
 	<!-- Forfatter og dato -->
-	<div class="flex items-center gap-4 text-sm text-base-content/60 mb-6 pb-4 border-b border-base-200 not-prose">
+	<div
+		class="flex items-center gap-4 text-sm text-base-content/60 mb-6 pb-4 border-b border-base-200 not-prose"
+	>
 		<div class="flex items-center gap-3">
 			<div class="avatar placeholder">
 				<div class="bg-primary text-primary-content rounded-full w-10">
@@ -81,21 +88,28 @@
 	</div>
 
 	<!-- Statistikk -->
-	<div class="flex flex-wrap gap-6 text-sm text-base-content/60 pt-4 border-t border-base-200 not-prose">
+	<div
+		class="flex flex-wrap gap-6 text-sm text-base-content/60 pt-4 border-t border-base-200 not-prose"
+	>
 		<div class="flex items-center gap-2">
 			<Heart size={16} class="text-error" />
-			<span class="font-medium">{post.reactions.length}</span>
+			<span class="font-medium">{stats.totalReactions}</span>
 			<span>reaksjoner</span>
 		</div>
 		<div class="flex items-center gap-2">
 			<MessageCircle size={16} class="text-primary" />
-			<span class="font-medium">{post.comments.length}</span>
+			<span class="font-medium">{stats.totalComments}</span>
 			<span>kommentarer</span>
 		</div>
 		<div class="flex items-center gap-2">
 			<Eye size={16} class="text-info" />
-			<span class="font-medium">0</span>
+			<span class="font-medium">{stats.totalReads}</span>
 			<span>visninger</span>
+		</div>
+		<div class="flex items-center gap-2">
+			<User size={16} class="text-success" />
+			<span class="font-medium">{stats.uniqueReaders}</span>
+			<span>unike lesere</span>
 		</div>
 	</div>
 
@@ -120,7 +134,7 @@
 		<div class="card-body">
 			<h2 class="card-title text-xl flex items-center gap-2">
 				<MessageCircle size={20} />
-				Kommentarer ({post.comments.length})
+				Kommentarer ({stats.totalComments})
 			</h2>
 			<p class="text-base-content/60 text-sm">Kommentarfunksjonalitet kommer senere...</p>
 		</div>

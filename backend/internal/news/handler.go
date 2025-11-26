@@ -1,10 +1,13 @@
 package news
 
 import (
+	"database/sql"
 	"encoding/json"
 	"log"
 	"net/http"
 	"strconv"
+
+	"github.com/go-chi/chi/v5"
 )
 
 // Handler handles HTTP requests for the news module
@@ -100,6 +103,49 @@ func parseIntParam(param string, defaultValue int) int {
 		return defaultValue
 	}
 	return val
+}
+
+// GetPostByID handles GET /api/news/posts/{id}
+// Returns a single post with aggregated statistics
+func (h *Handler) GetPostByID(w http.ResponseWriter, r *http.Request) {
+	// Only accept GET requests
+	if r.Method != http.MethodGet {
+		h.writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed")
+		return
+	}
+
+	// Extract post ID from URL parameter
+	postID := chi.URLParam(r, "id")
+	if postID == "" {
+		h.writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Post ID is required")
+		return
+	}
+
+	// Validate UUID format
+	if !ValidateUUID(postID) {
+		h.writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid post ID format")
+		return
+	}
+
+	// Fetch post from repository
+	// RLS middleware has already set company_id context in the database session
+	response, err := h.repo.GetPostByID(r.Context(), postID)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			h.writeError(w, http.StatusNotFound, "NOT_FOUND", "Post not found")
+			return
+		}
+		log.Printf("Error fetching post %s: %v", postID, err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to fetch post")
+		return
+	}
+
+	// Write JSON response
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		log.Printf("Error encoding response: %v", err)
+	}
 }
 
 // isValidPriority checks if a priority string is valid

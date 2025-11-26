@@ -59,9 +59,9 @@ func setupRoutes(r *chi.Mux, newsHandler *news.Handler) {
 	r.Route("/api/news", func(r chi.Router) {
 		// Posts endpoints
 		r.Get("/posts", newsHandler.GetPosts)
+		r.Get("/posts/{id}", newsHandler.GetPostByID)  // GET single post
 
 		// TODO: Implement these endpoints
-		r.Get("/posts/{id}", notImplemented)           // GET single post
 		r.Post("/posts", notImplemented)               // Create post
 		r.Patch("/posts/{id}", notImplemented)         // Update post
 		r.Delete("/posts/{id}", notImplemented)        // Delete post

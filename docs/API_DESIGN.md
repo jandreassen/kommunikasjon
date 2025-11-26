@@ -7,6 +7,16 @@ implementeres i Go som en del av `administrasjon`-API-et i Elkonor-monorepoet.
 > Viktig: Dette er en *kontrakt*, ikke implementasjon. Endepunktene kan ligge
 > under f.eks. `/api/news/...` i administrasjon-backenden.
 
+## Frontend-konfigurasjon (mock vs. real backend)
+
+Frontend kan kjøre i to modi:
+
+- **Mock-modus (standard):** Når `PUBLIC_API_BASE_URL` er tom eller ikke satt i `frontend/.env`, bruker frontend mock-data fra `src/lib/api/mock-data.ts`. Dette gjør det mulig å utvikle og teste uten en kjørende backend.
+
+- **Real backend:** Når `PUBLIC_API_BASE_URL=http://localhost:8080` (eller annen URL) er satt i `frontend/.env`, gjør frontend faktiske API-kall til Go-backend. Krever at backend kjører og at database er satt opp.
+
+Se `frontend/.env.example` for konfigurasjon.
+
 ---
 
 ## 1. Overordnede prinsipper

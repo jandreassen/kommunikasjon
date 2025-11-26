@@ -43,3 +43,17 @@ export interface UpdatePostRequest {
   segmentIds?: string[];
   isPinned?: boolean;
 }
+
+// Response types matching backend API
+
+export interface PostStats {
+  totalReactions: number;
+  totalComments: number;
+  totalReads: number;
+  uniqueReaders: number;
+}
+
+export interface GetPostResponse {
+  post: Post;
+  stats: PostStats;
+}

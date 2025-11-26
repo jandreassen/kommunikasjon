@@ -57,6 +57,20 @@ type PostFilters struct {
 	SegmentID string
 }
 
+// PostStats represents aggregated statistics for a single post
+type PostStats struct {
+	TotalReactions int `json:"totalReactions"`
+	TotalComments  int `json:"totalComments"`
+	TotalReads     int `json:"totalReads"`
+	UniqueReaders  int `json:"uniqueReaders"`
+}
+
+// GetPostResponse is the response for GET /api/news/posts/{id}
+type GetPostResponse struct {
+	Post  Post      `json:"post"`
+	Stats PostStats `json:"stats"`
+}
+
 // ApiError represents a consistent error response
 type ApiError struct {
 	Error   string      `json:"error"`

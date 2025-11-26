@@ -398,7 +398,7 @@ Disse skal ikke implementeres før grunnfunksjonaliteten (GET/POST posts, commen
 
 ## 8. Implementasjonsstatus
 
-**Dato:** 2025-11-25
+**Sist oppdatert:** 2025-11-26
 
 ### ✅ Implementert
 
@@ -415,10 +415,15 @@ Disse skal ikke implementeres før grunnfunksjonaliteten (GET/POST posts, commen
 
 - **Endepunkter:**
   - `GET /api/news/posts` – Henter liste over posts med filtrering (category, priority, search), paginering, og aggregert metadata (kommentarer, reaksjoner, lesinger)
+  - `GET /api/news/posts/{id}` – Henter enkeltpost med stats
+    - **Respons:** `{ post: Post, stats: { totalReactions, totalComments, totalReads, uniqueReaders } }`
+    - **Validering:** UUID-format sjekkes, returnerer 400 ved ugyldig ID
+    - **Error handling:** 404 ved ikke funnet, 500 ved serverfeil
+    - **RLS:** Automatisk filtrering på company_id via middleware
+    - **Stats:** Aggregert i én query med LEFT JOINs (comments, reactions, read receipts)
 
 ### 🔄 Registrert (placeholder, returnerer 501 Not Implemented)
 
-- `GET /api/news/posts/{id}` – Hent enkeltpost med stats
 - `POST /api/news/posts` – Opprett post
 - `PATCH /api/news/posts/{id}` – Oppdater post
 - `DELETE /api/news/posts/{id}` – Slett post
@@ -428,13 +433,13 @@ Disse skal ikke implementeres før grunnfunksjonaliteten (GET/POST posts, commen
 - `POST /api/news/posts/{id}/reactions` – Legg til reaksjon
 - `DELETE /api/news/reactions/{reactionId}` – Fjern reaksjon
 - `POST /api/news/posts/{id}/read` – Marker som lest
-- `GET /api/news/posts/{id}/stats` – Hent post-statistikk
+- `GET /api/news/posts/{id}/stats` – Hent post-statistikk (note: stats er nå inkludert i GET /posts/{id})
 - `GET /api/news/stats/overview` – Oversiktsstatistikk
 - `GET /api/news/segments` – List segmenter
 
 ### 📝 Neste steg
 
-1. Implementere `GET /api/news/posts/{id}` med aggregert statistikk
+1. ~~Implementere `GET /api/news/posts/{id}` med aggregert statistikk~~ ✅ Ferdig
 2. Implementere POST/PATCH/DELETE for posts (krever autentisering og rollesjekk)
 3. Implementere kommentarer
 4. Implementere reaksjoner

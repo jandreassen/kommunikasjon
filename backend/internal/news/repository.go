@@ -190,6 +190,91 @@ func (r *Repository) getSegmentIDsForPost(ctx context.Context, postID string) ([
 	return segmentIDs, rows.Err()
 }
 
+// GetPostByID retrieves a single post by ID with aggregated statistics
+// Returns sql.ErrNoRows if the post is not found or doesn't belong to the company
+func (r *Repository) GetPostByID(ctx context.Context, postID string) (*GetPostResponse, error) {
+	// Query for post with aggregated stats
+	// RLS will automatically filter by company_id set in the session
+	query := `
+		SELECT
+			p.id,
+			p.title,
+			p.summary,
+			p.content,
+			p.category,
+			p.author_id,
+			p.author_name,
+			p.created_at,
+			p.updated_at,
+			p.priority,
+			p.is_pinned,
+			COALESCE(comment_counts.count, 0) AS total_comments,
+			COALESCE(reaction_counts.count, 0) AS total_reactions,
+			COALESCE(read_counts.total_reads, 0) AS total_reads,
+			COALESCE(read_counts.unique_readers, 0) AS unique_readers
+		FROM news_posts p
+		LEFT JOIN (
+			SELECT post_id, COUNT(*) as count
+			FROM news_comments
+			GROUP BY post_id
+		) comment_counts ON comment_counts.post_id = p.id
+		LEFT JOIN (
+			SELECT post_id, COUNT(*) as count
+			FROM news_reactions
+			GROUP BY post_id
+		) reaction_counts ON reaction_counts.post_id = p.id
+		LEFT JOIN (
+			SELECT
+				post_id,
+				COALESCE(SUM(read_count), 0) as total_reads,
+				COUNT(DISTINCT user_id) as unique_readers
+			FROM news_read_receipts
+			GROUP BY post_id
+		) read_counts ON read_counts.post_id = p.id
+		WHERE p.id = $1
+	`
+
+	var post Post
+	var stats PostStats
+
+	err := r.db.QueryRowContext(ctx, query, postID).Scan(
+		&post.ID,
+		&post.Title,
+		&post.Summary,
+		&post.Content,
+		&post.Category,
+		&post.AuthorID,
+		&post.AuthorName,
+		&post.CreatedAt,
+		&post.UpdatedAt,
+		&post.Priority,
+		&post.IsPinned,
+		&stats.TotalComments,
+		&stats.TotalReactions,
+		&stats.TotalReads,
+		&stats.UniqueReaders,
+	)
+
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, sql.ErrNoRows
+		}
+		return nil, fmt.Errorf("failed to query post: %w", err)
+	}
+
+	// Fetch segment IDs for this post
+	segmentIDs, err := r.getSegmentIDsForPost(ctx, post.ID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch segment IDs for post %s: %w", post.ID, err)
+	}
+	post.SegmentIDs = segmentIDs
+
+	return &GetPostResponse{
+		Post:  post,
+		Stats: stats,
+	}, nil
+}
+
 // ValidateUUID checks if a string is a valid UUID
 func ValidateUUID(s string) bool {
 	_, err := uuid.Parse(s)
