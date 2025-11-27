@@ -217,3 +217,49 @@ Dette gir forutsigbarhet.
 Følger du dette → Claude oppfører seg som en **superrask, stabil senior fullstackutvikler.**
 
 ---
+
+🟦 FAST AVSLUTNINGSPROMPT (bruk denne hver gang)
+AVSLUTT SESJON
+
+1) Lag en kort, presis oppsummering av hva vi har gjort i denne økten.
+2) Oppdater STATUS.md med:
+   - ferdige oppgaver
+   - pågående arbeid
+   - neste steg til neste økt
+3) Oppdater dokumentasjon hvis nødvendig.
+4) Stage og commit alle relevante endringer (ren commit).
+5) Bekreft at working tree er 100% rent.
+6) Skriv "SESONG FERDIG" når alt er fullført.
+
+🟦 FAST START-PROMPT — bruk denne hver gang du starter en ny dagsøkt
+START SESJON — Kommunikasjonssystem (Intranett)
+
+1. Les STATUS.md, BACKEND_DESIGN.md og API_DESIGN.md før du gjør noe.
+2. Oppsummer gjeldende prosjektstatus med maks 8 punkt.
+3. Bekreft hva som ble gjort i forrige økt.
+4. Les commit-historikk siden sist.
+5. Foreslå 2–3 konkrete og prioriterte oppgaver for dagens økt (kort og tydelig).
+6. Når jeg bekrefter, skal du utføre oppgavene trinnvis, presist og uten endringer jeg ikke har godkjent.
+7. Jobb i samme stil som tidligere: presist, enkelt og ryddig.
+
+Svar med: "READY FOR TODAY".
+
+🟦 MID-SESSION RESET PROMPT
+RESET KONTEXT
+
+1. Les STATUS.md på nytt.
+2. Les relevante designfiler (BACKEND_DESIGN.md og API_DESIGN.md).
+3. Oppsummer gjeldende status i maks 5 punkt.
+4. Bekreft hva vi jobber med akkurat nå.
+5. Nullstill interne antakelser, men IKKE endre kode før jeg ber om det.
+
+Svar med: "KONTEXT OPPDATERT".
+
+🟧 Når du bør bruke denne
+
+Hvis Claude begynner å foreslå filer som ikke finnes.
+Hvis den drar inn gammel kontekst.
+Hvis du hopper mellom oppgaver og vil re-synke den.
+Hvis du merker at den svarer tregt eller usikkert.
+Etter en lengre pause i samme økt.
+Den er en “soft reboot” uten å miste arbeid.

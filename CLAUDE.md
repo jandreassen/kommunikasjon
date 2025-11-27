@@ -6,7 +6,8 @@ Dette prosjektet er et utviklingsområde for å lage en ny app for internkommuni
 
 Hjelp meg å utvikle:
 - SvelteKit frontend
-- API-kontrakt (ikke backend-kode enda)
+- Go backend (API)
+- PostgreSQL database med RLS (multi-tenant)
 - Datamodell og struktur
 - Komponenter, sider og logikk
 - Filstruktur som matcher Elkonor sitt monorepo
@@ -17,6 +18,7 @@ Jeg er ikke utvikler, så svar gjerne med konkrete steg jeg skal gjøre, kodeeks
 
 Når du genererer kode, bruk alltid:
 
+**Frontend:**
 - **SvelteKit (TypeScript)**
 - **Tailwind CSS + DaisyUI**
 - **Design tokens som matcher Elkonor-style (kan mockes i starten)**
@@ -27,7 +29,11 @@ Når du genererer kode, bruk alltid:
   - `src/lib/api/...`
   - `src/lib/types/...`
 
-Backend skal ikke implementeres her, men API-endepunktene skal følge spesifikasjonen i `docs/API_DESIGN.md` når den er laget.
+**Backend:**
+- **Go** (Chi v5 router)
+- **PostgreSQL** med RLS (Row Level Security)
+- Repository-pattern
+- API-endepunkter følger spesifikasjonen i `docs/API_DESIGN.md`
 
 ## 🧱 Integrasjon med Elkonor monorepo (senere)
 
@@ -55,10 +61,28 @@ Når jeg ber om implementering av en ny feature:
 - Ikke lag features som ikke står i KRAVSPES.md før jeg ber om det.
 - Ikke introduser teknologier som ikke finnes i Elkonor sin stack.
 
-## 🟦 Start
+## 🔧 Lokal utvikling
 
-Der vi starter:
-1. Opprette et SvelteKit-prosjekt i `frontend/`
-2. Lage filstruktur for feed-side, post-side og admin-dashbord
-3. Lage typer (`Post`, `Comment`, `Segment` osv.)
-4. Lage midlertidig datahåndtering med mock-data
+Dette prosjektet kjører **lokalt** under utvikling:
+
+1. **Database**: PostgreSQL i Docker (via docker-compose.yml)
+2. **Backend**: Go-server på `localhost:8080` (kjører lokalt)
+3. **Frontend**: SvelteKit på `localhost:5173` (kjører lokalt)
+
+Når prosjektet er klart, flyttes det inn i Elkonor monorepoet og settes opp med sky-infrastruktur.
+
+## 🟦 Utviklingsstatus
+
+**Implementert:**
+- ✅ SvelteKit-prosjekt i `frontend/`
+- ✅ Filstruktur for feed-side og modal
+- ✅ Typer (`Post`, `Comment`, `Segment` osv.)
+- ✅ Mock-data og API-integrasjon
+- ✅ Go backend med repository-pattern
+- ✅ SQL-migrasjoner for tabeller
+
+**Neste steg:**
+- ⏳ Lage docker-compose.yml for PostgreSQL
+- ⏳ Starte database i Docker
+- ⏳ Kjøre migrasjoner
+- ⏳ Teste backend + frontend sammen lokalt
