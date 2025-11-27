@@ -8,6 +8,8 @@ import (
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
+
+	appMiddleware "kommunikasjon/internal/middleware"
 )
 
 // Handler handles HTTP requests for the news module
@@ -153,4 +155,77 @@ func isValidPriority(priority string) bool {
 	return priority == string(PriorityNormal) ||
 		priority == string(PriorityImportant) ||
 		priority == string(PriorityCritical)
+}
+
+// MarkPostAsRead handles POST /api/news/posts/{id}/read
+// Tracks that a user has read a post (idempotent)
+// Returns 204 No Content on success
+func (h *Handler) MarkPostAsRead(w http.ResponseWriter, r *http.Request) {
+	// Only accept POST requests
+	if r.Method != http.MethodPost {
+		h.writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed")
+		return
+	}
+
+	// Extract post ID from URL parameter
+	postID := chi.URLParam(r, "id")
+	if postID == "" {
+		h.writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Post ID is required")
+		return
+	}
+
+	// Validate UUID format
+	if !ValidateUUID(postID) {
+		h.writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid post ID format")
+		return
+	}
+
+	// Get company_id from context (set by RLS middleware)
+	companyID := appMiddleware.GetCompanyID(r.Context())
+	if companyID == "" {
+		h.writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing company context")
+		return
+	}
+
+	// Get user_id from context
+	// TODO: Extract from JWT token when auth is integrated
+	userID := extractUserIDFromContext(r)
+	if userID == "" {
+		h.writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing user context")
+		return
+	}
+
+	// Verify that the post exists and belongs to the company
+	// This will return sql.ErrNoRows if post doesn't exist or doesn't belong to company (via RLS)
+	_, err := h.repo.GetPostByID(r.Context(), postID)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			h.writeError(w, http.StatusNotFound, "NOT_FOUND", "Post not found")
+			return
+		}
+		log.Printf("Error checking post existence %s: %v", postID, err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to verify post")
+		return
+	}
+
+	// Mark post as read (idempotent)
+	err = h.repo.MarkPostAsRead(r.Context(), postID, userID, companyID)
+	if err != nil {
+		log.Printf("Error marking post as read %s for user %s: %v", postID, userID, err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to mark post as read")
+		return
+	}
+
+	// Return 204 No Content (success, no body)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// extractUserIDFromContext extracts user_id from request context
+// TODO: Get from JWT token when auth is integrated
+func extractUserIDFromContext(r *http.Request) string {
+	// Placeholder: Allow X-User-ID header for development/testing
+	if devUserID := r.Header.Get("X-User-ID"); devUserID != "" {
+		return devUserID
+	}
+	return ""
 }

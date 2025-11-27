@@ -2,12 +2,29 @@
 <!-- Card-komponent for visning av nyheter i feed. Inkluderer prioritetsstripe og klikk-handling for modal. -->
 <script lang="ts">
   import type { Post } from '$lib/types/post';
-  import { MessageCircle, Heart, Pin, User, Calendar } from 'lucide-svelte';
+  import { MessageCircle, Heart, Pin, User, Calendar, Circle, ThumbsUp } from 'lucide-svelte';
+  import { readStore } from '$lib/stores/readStore';
+  import { reactionsStore } from '$lib/stores/reactionsStore';
 
-  export let post: Post;
-  export let commentCount: number = 0;
-  export let reactionCount: number = 0;
-  export let onclick: (() => void) | undefined = undefined;
+  interface Props {
+    post: Post;
+    commentCount?: number;
+    reactionCount?: number;
+    onclick?: () => void;
+  }
+
+  let { post, commentCount = 0, reactionCount = 0, onclick }: Props = $props();
+
+  // Check if this post has been read (reactive)
+  // Subscribe to the store and derive hasRead state
+  const hasRead = $derived($readStore[post.id] === true);
+
+  // Get user's reactions for this post
+  const userReactions = $derived($reactionsStore[post.id] || []);
+  const userReactionCount = $derived(userReactions.length);
+
+  // Total reactions: base reactionCount + user's reactions
+  const totalReactions = $derived(reactionCount + userReactionCount);
 
   const priorityLabel: Record<Post['priority'], string> = {
     normal: 'Normal',
@@ -46,12 +63,21 @@
         <!-- Header: Festet-badge og title -->
         <div class="flex items-start justify-between gap-3">
           <div class="flex-1">
-            {#if post.isPinned}
-              <div class="badge badge-sm badge-primary gap-1 mb-1.5">
-                <Pin size={11} />
-                Festet
-              </div>
-            {/if}
+            <!-- Ulest-indikator og festet-badge -->
+            <div class="flex items-center gap-2 mb-1.5">
+              {#if !hasRead}
+                <div class="badge badge-sm badge-primary gap-1">
+                  <Circle size={8} class="fill-current" />
+                  Ulest
+                </div>
+              {/if}
+              {#if post.isPinned}
+                <div class="badge badge-sm badge-primary gap-1">
+                  <Pin size={11} />
+                  Festet
+                </div>
+              {/if}
+            </div>
             <h2 class="text-lg font-semibold leading-snug group-hover:text-primary transition-colors">
               {post.title}
             </h2>
@@ -94,9 +120,9 @@
               <MessageCircle size={13} />
               <span>{commentCount}</span>
             </span>
-            <span class="inline-flex items-center gap-1">
-              <Heart size={13} />
-              <span>{reactionCount}</span>
+            <span class="inline-flex items-center gap-1 {userReactionCount > 0 ? 'text-primary font-semibold' : ''}">
+              <Heart size={13} class={userReactionCount > 0 ? 'fill-current' : ''} />
+              <span>{totalReactions}</span>
             </span>
           </div>
         </div>

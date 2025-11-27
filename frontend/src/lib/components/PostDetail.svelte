@@ -3,6 +3,8 @@
 <script lang="ts">
 	import { User, Calendar, MessageCircle, Eye, ThumbsUp, Heart, Smile, Pin } from 'lucide-svelte';
 	import type { Post, PostStats } from '$lib/types';
+	import { markPostAsRead, togglePostReaction } from '$lib/api/news';
+	import { reactionsStore, type ReactionType } from '$lib/stores/reactionsStore';
 
 	interface Props {
 		post: Post;
@@ -10,6 +12,23 @@
 	}
 
 	let { post, stats }: Props = $props();
+
+	// Mark post as read when component mounts
+	$effect(() => {
+		// Mark as read when post is displayed
+		markPostAsRead(post.id);
+	});
+
+	// Check which reactions user has given (reactive)
+	const userReactions = $derived($reactionsStore[post.id] || []);
+	const hasLike = $derived(userReactions.includes('like'));
+	const hasLove = $derived(userReactions.includes('love'));
+	const hasSeen = $derived(userReactions.includes('seen'));
+
+	// Handle reaction toggle
+	function handleReaction(type: ReactionType) {
+		togglePostReaction(post.id, type);
+	}
 
 	const formatDate = (dateString: string) => {
 		const date = new Date(dateString);
@@ -115,17 +134,26 @@
 
 	<!-- Reaksjonsknapper -->
 	<div class="flex flex-wrap gap-2 mt-6 not-prose">
-		<button class="btn btn-outline btn-sm gap-2 hover:btn-primary">
-			<ThumbsUp size={16} />
+		<button
+			onclick={() => handleReaction('like')}
+			class="btn btn-sm gap-2 {hasLike ? 'btn-primary' : 'btn-outline hover:btn-primary'}"
+		>
+			<ThumbsUp size={16} class={hasLike ? 'fill-current' : ''} />
 			Liker
 		</button>
-		<button class="btn btn-outline btn-sm gap-2 hover:btn-error">
-			<Heart size={16} />
+		<button
+			onclick={() => handleReaction('love')}
+			class="btn btn-sm gap-2 {hasLove ? 'btn-error' : 'btn-outline hover:btn-error'}"
+		>
+			<Heart size={16} class={hasLove ? 'fill-current' : ''} />
 			Elsker
 		</button>
-		<button class="btn btn-outline btn-sm gap-2 hover:btn-success">
-			<Smile size={16} />
-			Hyggelig
+		<button
+			onclick={() => handleReaction('seen')}
+			class="btn btn-sm gap-2 {hasSeen ? 'btn-success' : 'btn-outline hover:btn-success'}"
+		>
+			<Smile size={16} class={hasSeen ? 'fill-current' : ''} />
+			Sett
 		</button>
 	</div>
 

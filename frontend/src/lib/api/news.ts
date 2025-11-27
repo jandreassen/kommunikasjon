@@ -3,6 +3,8 @@
 
 import type { Post, PostStats, GetPostResponse } from '$lib/types';
 import { env } from '$env/dynamic/public';
+import { markAsRead as markPostAsReadInStore } from '$lib/stores/readStore';
+import { toggleReaction, type ReactionType } from '$lib/stores/reactionsStore';
 
 // Default to mock mode if API URL is not configured
 const API_BASE_URL = env.PUBLIC_API_BASE_URL || '';
@@ -166,6 +168,78 @@ export async function getPosts(): Promise<PostWithMeta[]> {
 export interface PostWithMeta extends Post {
 	commentCount: number;
 	reactionCount: number;
+}
+
+/**
+ * Mark a post as read (V1: Local state only)
+ *
+ * TODO: When backend is ready, this should call:
+ * POST /api/news/posts/{id}/read
+ * with headers: X-Company-ID, X-User-ID
+ *
+ * For now, only updates local readStore and persists to localStorage
+ */
+export function markPostAsRead(postId: string): void {
+	// V1: Only update local state
+	markPostAsReadInStore(postId);
+
+	// TODO V2: Call backend endpoint when database is ready
+	// Example implementation:
+	// if (!USE_MOCK) {
+	//   const url = `${API_BASE_URL}/api/news/posts/${postId}/read`;
+	//   await fetch(url, {
+	//     method: 'POST',
+	//     headers: {
+	//       'X-Company-ID': DEV_COMPANY_ID,
+	//       'X-User-ID': '<user-uuid>' // TODO: Get from auth context
+	//     }
+	//   });
+	// }
+}
+
+/**
+ * Toggle a reaction on a post (V1: Local state only)
+ *
+ * Reactions are toggled: if user already has the reaction, it's removed. Otherwise, it's added.
+ *
+ * TODO: When backend is ready, this should call:
+ * POST /api/news/posts/{id}/reactions (to add)
+ * DELETE /api/news/reactions/{reactionId} (to remove)
+ * with headers: X-Company-ID, X-User-ID
+ *
+ * For now, only updates local reactionsStore and persists to localStorage
+ */
+export function togglePostReaction(postId: string, type: ReactionType): void {
+	// V1: Only update local state
+	const wasAdded = toggleReaction(postId, type);
+
+	// TODO V2: Call backend endpoint when database is ready
+	// Example implementation:
+	// if (!USE_MOCK) {
+	//   if (wasAdded) {
+	//     // Add reaction
+	//     const url = `${API_BASE_URL}/api/news/posts/${postId}/reactions`;
+	//     await fetch(url, {
+	//       method: 'POST',
+	//       headers: {
+	//         'Content-Type': 'application/json',
+	//         'X-Company-ID': DEV_COMPANY_ID,
+	//         'X-User-ID': '<user-uuid>'
+	//       },
+	//       body: JSON.stringify({ type })
+	//     });
+	//   } else {
+	//     // Remove reaction
+	//     const url = `${API_BASE_URL}/api/news/reactions/${reactionId}`;
+	//     await fetch(url, {
+	//       method: 'DELETE',
+	//       headers: {
+	//         'X-Company-ID': DEV_COMPANY_ID,
+	//         'X-User-ID': '<user-uuid>'
+	//       }
+	//     });
+	//   }
+	// }
 }
 
 // Helper function for simulating API delay

@@ -76,7 +76,7 @@ func setupRoutes(r *chi.Mux, newsHandler *news.Handler) {
 		r.Delete("/reactions/{reactionId}", notImplemented) // Remove reaction
 
 		// Read receipts
-		r.Post("/posts/{id}/read", notImplemented)     // Mark as read
+		r.Post("/posts/{id}/read", newsHandler.MarkPostAsRead)  // Mark as read
 
 		// Stats endpoints
 		r.Get("/posts/{id}/stats", notImplemented)     // Post stats

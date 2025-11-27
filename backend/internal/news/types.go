@@ -77,3 +77,13 @@ type ApiError struct {
 	Message string      `json:"message"`
 	Details interface{} `json:"details,omitempty"`
 }
+
+// ReadReceipt represents a simple read tracking record (V1)
+// Tracks that "user X has read post Y" per company
+type ReadReceipt struct {
+	ID        string    `json:"id" db:"id"`
+	PostID    string    `json:"postId" db:"post_id"`
+	UserID    string    `json:"userId" db:"user_id"`
+	CompanyID string    `json:"companyId" db:"company_id"`
+	CreatedAt time.Time `json:"createdAt" db:"created_at"`
+}

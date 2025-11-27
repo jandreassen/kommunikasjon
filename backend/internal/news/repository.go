@@ -280,3 +280,21 @@ func ValidateUUID(s string) bool {
 	_, err := uuid.Parse(s)
 	return err == nil
 }
+
+// MarkPostAsRead creates a read receipt for a post (idempotent)
+// Uses INSERT ... ON CONFLICT DO NOTHING for simplicity (V1)
+// Returns nil on success, error on failure
+func (r *Repository) MarkPostAsRead(ctx context.Context, postID, userID, companyID string) error {
+	query := `
+		INSERT INTO news_read_receipts (post_id, user_id, company_id, created_at)
+		VALUES ($1, $2, $3, now())
+		ON CONFLICT (company_id, post_id, user_id) DO NOTHING
+	`
+
+	_, err := r.db.ExecContext(ctx, query, postID, userID, companyID)
+	if err != nil {
+		return fmt.Errorf("failed to mark post as read: %w", err)
+	}
+
+	return nil
+}
