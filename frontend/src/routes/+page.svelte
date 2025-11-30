@@ -95,6 +95,32 @@
 </script>
 
 <div class="max-w-5xl mx-auto px-4 py-6 md:py-8 space-y-6">
+	<!-- Mock data notice -->
+	{#if data.usingMockData}
+		<div class="alert alert-warning shadow-sm">
+			<svg
+				xmlns="http://www.w3.org/2000/svg"
+				class="stroke-current shrink-0 h-6 w-6"
+				fill="none"
+				viewBox="0 0 24 24"
+				><path
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					stroke-width="2"
+					d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+				/></svg
+			>
+			<div>
+				<h3 class="font-bold">Kjører i utviklingsmodus</h3>
+				<div class="text-sm">
+					Kunne ikke koble til backend – viser mock-data. Start backend på
+					<code class="px-1.5 py-0.5 bg-base-100 rounded text-xs">localhost:8080</code> for ekte
+					data.
+				</div>
+			</div>
+		</div>
+	{/if}
+
 	<!-- Header med tittel, beskrivelse og søk -->
 	<header class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
 		<div class="flex-1">
@@ -118,11 +144,11 @@
 	</header>
 
 	<!-- Kompakt filterpanel (toolbar-stil) -->
-	<div class="flex flex-wrap gap-3 items-end bg-base-100 p-4 rounded-xl border border-base-200">
+	<div class="flex flex-wrap gap-3 items-end bg-base-200 p-4 rounded-xl shadow-lg">
 		<div class="flex items-center gap-2 mr-2">
 			<Filter size={16} class="text-base-content/60" />
 			{#if activeFilters > 0}
-				<span class="badge badge-primary badge-sm">{activeFilters}</span>
+				<span class="badge badge-primary badge-sm shadow-lg">{activeFilters}</span>
 			{/if}
 		</div>
 
@@ -176,13 +202,13 @@
 	</div>
 
 	<!-- Posts list -->
-	<section class="space-y-4">
+	<section class="space-y-3">
 		{#if filteredPosts.length === 0}
-			<div class="card bg-base-100 shadow-sm border border-base-300">
+			<div class="card bg-base-200 shadow-xl">
 				<div class="card-body items-center text-center p-12">
 					<Inbox size={48} class="text-base-content/30 mb-4" />
-					<h3 class="text-lg font-semibold mb-2">Ingen resultater funnet</h3>
-					<p class="text-base-content/60">
+					<h3 class="text-base font-semibold mb-2">Ingen resultater funnet</h3>
+					<p class="text-sm text-base-content/60">
 						Prøv å justere filteret eller søket for å finne det du leter etter.
 					</p>
 				</div>

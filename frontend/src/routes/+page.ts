@@ -2,10 +2,11 @@
 import { getPosts } from '$lib/api/news';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async () => {
-	const posts = await getPosts();
+export const load: PageLoad = async ({ fetch }) => {
+	const { posts, usingMockData } = await getPosts(fetch);
 
 	return {
-		posts
+		posts,
+		usingMockData
 	};
 };

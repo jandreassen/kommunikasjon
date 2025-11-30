@@ -169,33 +169,27 @@ INSERT INTO news_reactions (id, post_id, company_id, user_id, type, created_at) 
 ON CONFLICT DO NOTHING;
 
 -- Add some read receipts
-INSERT INTO news_read_receipts (id, post_id, company_id, user_id, first_read_at, last_read_at, read_count) VALUES
+INSERT INTO news_read_receipts (id, post_id, company_id, user_id, created_at) VALUES
     (
         '50000000-0000-0000-0000-000000000001',
         '10000000-0000-0000-0000-000000000001',
         '11111111-1111-1111-1111-111111111111',
         '20000000-0000-0000-0000-000000000010',
-        NOW() - INTERVAL '9 days',
-        NOW() - INTERVAL '8 days',
-        2
+        NOW() - INTERVAL '9 days'
     ),
     (
         '50000000-0000-0000-0000-000000000002',
         '10000000-0000-0000-0000-000000000001',
         '11111111-1111-1111-1111-111111111111',
         '20000000-0000-0000-0000-000000000011',
-        NOW() - INTERVAL '9 days',
-        NOW() - INTERVAL '9 days',
-        1
+        NOW() - INTERVAL '9 days'
     ),
     (
         '50000000-0000-0000-0000-000000000003',
         '10000000-0000-0000-0000-000000000002',
         '11111111-1111-1111-1111-111111111111',
         '20000000-0000-0000-0000-000000000011',
-        NOW() - INTERVAL '10 days',
-        NOW() - INTERVAL '10 days',
-        1
+        NOW() - INTERVAL '10 days'
     )
 ON CONFLICT DO NOTHING;
 

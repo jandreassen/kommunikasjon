@@ -48,85 +48,81 @@
   const categoryLabel = (category: string) => category.toUpperCase();
 </script>
 
-<!-- Bruk button i stedet for <a> for å åpne modal -->
-<button
-  type="button"
+<div
+  class="card bg-base-200 shadow-xl hover:shadow-2xl transition-all duration-300 cursor-pointer"
   onclick={onclick}
-  class="block w-full text-left group cursor-pointer"
+  role="button"
+  tabindex="0"
+  onkeydown={(e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && onclick) {
+      e.preventDefault();
+      onclick();
+    }
+  }}
 >
-  <article class="card bg-base-100 shadow-sm hover:shadow-md rounded-2xl border border-base-200 transition-all duration-200 group-hover:border-primary/30 overflow-hidden">
-    <div class="flex">
-      <!-- Prioritetsstripe på venstre side -->
-      <div class={`w-1 rounded-l-2xl ${priorityStripeClass[post.priority]}`}></div>
+  <div class="card-body gap-3">
+    <!-- Header: Badges og metadata -->
+    <div class="flex items-start justify-between gap-2">
+      <div class="flex flex-wrap gap-1.5">
+        {#if !hasRead}
+          <span class="badge badge-primary badge-sm shadow-lg gap-1">
+            <Circle size={8} class="fill-current" />
+            Ulest
+          </span>
+        {/if}
+        {#if post.isPinned}
+          <span class="badge badge-primary badge-sm shadow-lg gap-1">
+            <Pin size={11} />
+            Festet
+          </span>
+        {/if}
+        <span class={`badge ${priorityBadgeClass[post.priority]} badge-sm shadow-lg`}>
+          {priorityLabel[post.priority]}
+        </span>
+      </div>
+      <span class="badge badge-outline badge-sm">
+        {categoryLabel(post.category)}
+      </span>
+    </div>
 
-      <div class="card-body gap-3 p-4 flex-1">
-        <!-- Header: Festet-badge og title -->
-        <div class="flex items-start justify-between gap-3">
-          <div class="flex-1">
-            <!-- Ulest-indikator og festet-badge -->
-            <div class="flex items-center gap-2 mb-1.5">
-              {#if !hasRead}
-                <div class="badge badge-sm badge-primary gap-1">
-                  <Circle size={8} class="fill-current" />
-                  Ulest
-                </div>
-              {/if}
-              {#if post.isPinned}
-                <div class="badge badge-sm badge-primary gap-1">
-                  <Pin size={11} />
-                  Festet
-                </div>
-              {/if}
-            </div>
-            <h2 class="text-lg font-semibold leading-snug group-hover:text-primary transition-colors">
-              {post.title}
-            </h2>
-          </div>
-          <div class="flex flex-col items-end gap-1">
-            <span class={`badge ${priorityBadgeClass[post.priority]} badge-sm font-medium`}>
-              {priorityLabel[post.priority]}
-            </span>
-            <span class="badge badge-outline badge-sm text-xs">
-              {categoryLabel(post.category)}
-            </span>
-          </div>
-        </div>
+    <!-- Tittel -->
+    <h2 class="card-title text-base line-clamp-2 min-h-[3rem]">
+      {post.title}
+    </h2>
 
-        <!-- Summary -->
-        <p class="text-sm text-base-content/80 leading-relaxed line-clamp-2">
-          {post.summary}
-        </p>
+    <!-- Summary -->
+    <p class="text-sm text-base-content/80 line-clamp-2 min-h-[2.5rem]">
+      {post.summary}
+    </p>
 
-        <!-- Metadata -->
-        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-base-content/60 pt-2 border-t border-base-200/50">
-          <div class="flex items-center gap-2.5">
-            {#if post.authorName}
-              <span class="inline-flex items-center gap-1">
-                <User size={13} />
-                {post.authorName}
-              </span>
-            {/if}
-            <span class="inline-flex items-center gap-1">
-              <Calendar size={13} />
-              {new Date(post.createdAt).toLocaleDateString('nb-NO', {
-                month: 'short',
-                day: 'numeric'
-              })}
-            </span>
-          </div>
+    <!-- Metadata og actions -->
+    <div class="flex justify-between items-center pt-2 border-t border-base-200">
+      <div class="flex items-center gap-3 text-xs text-base-content/60">
+        {#if post.authorName}
+          <span class="inline-flex items-center gap-1">
+            <User size={13} />
+            {post.authorName}
+          </span>
+        {/if}
+        <span class="inline-flex items-center gap-1">
+          <Calendar size={13} />
+          {new Date(post.createdAt).toLocaleDateString('nb-NO', {
+            month: 'short',
+            day: 'numeric'
+          })}
+        </span>
+      </div>
 
-          <div class="flex items-center gap-3">
-            <span class="inline-flex items-center gap-1">
-              <MessageCircle size={13} />
-              <span>{commentCount}</span>
-            </span>
-            <span class="inline-flex items-center gap-1 {userReactionCount > 0 ? 'text-primary font-semibold' : ''}">
-              <Heart size={13} class={userReactionCount > 0 ? 'fill-current' : ''} />
-              <span>{totalReactions}</span>
-            </span>
-          </div>
-        </div>
+      <div class="flex items-center gap-3 text-xs text-base-content/60">
+        <span class="inline-flex items-center gap-1">
+          <MessageCircle size={13} />
+          <span>{commentCount}</span>
+        </span>
+        <span class="inline-flex items-center gap-1 {userReactionCount > 0 ? 'text-primary font-semibold' : ''}">
+          <Heart size={13} class={userReactionCount > 0 ? 'fill-current' : ''} />
+          <span>{totalReactions}</span>
+        </span>
       </div>
     </div>
-  </article>
-</button>
+  </div>
+</div>

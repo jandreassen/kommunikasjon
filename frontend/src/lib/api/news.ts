@@ -39,64 +39,37 @@ export class NewsApiError extends Error {
 
 /**
  * Fetches a single post by ID from the backend API
+ * Tries backend first, falls back to mock data on error
  */
 export async function getPostById(
 	fetchFn: typeof fetch,
 	id: string
 ): Promise<GetPostResponse> {
-	if (USE_MOCK) {
-		// Fallback to mock data if API is not configured
-		console.warn('API_BASE_URL not configured, using mock data');
-		return getMockPostById(id);
+	// Try backend API if configured
+	if (API_BASE_URL) {
+		try {
+			const url = `${API_BASE_URL}/api/news/posts/${id}`;
+			const response = await fetchFn(url, {
+				method: 'GET',
+				headers: {
+					'Content-Type': 'application/json',
+					'X-Company-ID': DEV_COMPANY_ID
+				}
+			});
+
+			if (response.ok) {
+				const data: GetPostResponse = await response.json();
+				return data;
+			} else {
+				console.warn(`Backend returned ${response.status} for post ${id}, falling back to mock data`);
+			}
+		} catch (error) {
+			console.warn(`Failed to fetch post ${id} from backend, falling back to mock data:`, error);
+		}
 	}
 
-	const url = `${API_BASE_URL}/api/news/posts/${id}`;
-
-	try {
-		const response = await fetchFn(url, {
-			method: 'GET',
-			headers: {
-				'Content-Type': 'application/json',
-				'X-Company-ID': DEV_COMPANY_ID
-			}
-		});
-
-		if (!response.ok) {
-			// Parse error response
-			let errorData: ApiError;
-			try {
-				errorData = await response.json();
-			} catch {
-				errorData = {
-					error: 'UNKNOWN_ERROR',
-					message: `HTTP ${response.status}: ${response.statusText}`
-				};
-			}
-
-			throw new NewsApiError(
-				response.status,
-				errorData.error,
-				errorData.message,
-				errorData.details
-			);
-		}
-
-		const data: GetPostResponse = await response.json();
-		return data;
-	} catch (error) {
-		// Re-throw NewsApiError as-is
-		if (error instanceof NewsApiError) {
-			throw error;
-		}
-
-		// Wrap network/fetch errors
-		throw new NewsApiError(
-			0,
-			'NETWORK_ERROR',
-			'Kunne ikke koble til serveren. Sjekk nettverksforbindelsen.',
-			error
-		);
-	}
+	// Fallback to mock data
+	return getMockPostById(id);
 }
 
 /**
@@ -132,11 +105,55 @@ async function getMockPostById(id: string): Promise<GetPostResponse> {
 
 /**
  * Fetches all posts with metadata (for the feed)
- * Currently uses mock data - will be replaced with real API call later
+ * Tries backend API first, falls back to mock data on error
  */
-export async function getPosts(): Promise<PostWithMeta[]> {
-	// TODO: Replace with real API call when GET /api/news/posts is integrated
-	// For now, use mock data from mock-data.ts
+export async function getPosts(fetchFn: typeof fetch = fetch): Promise<PostsResponse> {
+	// Try backend API if configured
+	if (API_BASE_URL) {
+		try {
+			const url = `${API_BASE_URL}/api/news/posts`;
+			const response = await fetchFn(url, {
+				method: 'GET',
+				headers: {
+					'Content-Type': 'application/json',
+					'X-Company-ID': DEV_COMPANY_ID
+				}
+			});
+
+			if (response.ok) {
+				const data = await response.json();
+				// Backend returns posts with metadata already included
+				return {
+					posts: data.posts || data,
+					usingMockData: false
+				};
+			} else {
+				console.warn(`Backend returned ${response.status}, falling back to mock data`);
+			}
+		} catch (error) {
+			console.warn('Failed to fetch from backend, falling back to mock data:', error);
+		}
+	}
+
+	// Fallback to mock data
+	return {
+		posts: await getMockPosts(),
+		usingMockData: true
+	};
+}
+
+/**
+ * Response type for getPosts with metadata about data source
+ */
+export interface PostsResponse {
+	posts: PostWithMeta[];
+	usingMockData: boolean;
+}
+
+/**
+ * Get mock posts with metadata
+ */
+async function getMockPosts(): Promise<PostWithMeta[]> {
 	const { posts, comments, reactions } = await import('./mock-data');
 
 	// Simulate API delay

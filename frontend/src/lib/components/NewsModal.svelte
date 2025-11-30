@@ -42,12 +42,12 @@
 		aria-labelledby="modal-title"
 	>
 		<!-- Modal content -->
-		<div class="bg-base-100 rounded-2xl shadow-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
+		<div class="bg-base-100 rounded-xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
 			<!-- Sticky header med lukkeknapp -->
 			<div
-				class="sticky top-0 bg-base-100 border-b border-base-200 px-6 py-4 flex items-center justify-between z-10 rounded-t-2xl"
+				class="sticky top-0 bg-base-100 border-b border-base-200 px-6 py-4 flex items-center justify-between z-10 rounded-t-xl"
 			>
-				<h2 id="modal-title" class="text-lg font-semibold">Nyhet</h2>
+				<h2 id="modal-title" class="text-base font-semibold">Nyhet</h2>
 				<button
 					type="button"
 					onclick={onclose}
@@ -64,7 +64,7 @@
 					<!-- Loading state -->
 					<div class="flex flex-col items-center justify-center py-16 text-center">
 						<Loader2 size={48} class="text-primary animate-spin mb-4" />
-						<p class="text-base-content/60">Laster nyhet...</p>
+						<p class="text-sm text-base-content/60">Laster nyhet...</p>
 					</div>
 				{:else if error}
 					<!-- Error state -->
@@ -72,8 +72,8 @@
 						<div class="bg-error/10 p-4 rounded-full mb-4">
 							<AlertCircle size={48} class="text-error" />
 						</div>
-						<h3 class="text-lg font-semibold mb-2">Kunne ikke laste nyheten</h3>
-						<p class="text-base-content/60 max-w-md">{error}</p>
+						<h3 class="text-base font-semibold mb-2">Kunne ikke laste nyheten</h3>
+						<p class="text-sm text-base-content/60 max-w-md">{error}</p>
 						<button onclick={onclose} class="btn btn-primary btn-sm mt-6">Lukk</button>
 					</div>
 				{:else if postData}

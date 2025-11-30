@@ -1,47 +1,46 @@
 <script lang="ts">
+	import { navigating } from '$app/stores';
 	import '../app.css';
-	import favicon from '$lib/assets/favicon.svg';
-	import { Bell, Settings, Home } from 'lucide-svelte';
 
 	let { children } = $props();
+
+	// Show loading bar during navigation
+	let isNavigating = $derived($navigating !== null);
 </script>
 
 <svelte:head>
-	<link rel="icon" href={favicon} />
+	<title>Elkonor Nyheter</title>
 </svelte:head>
 
-<div class="min-h-screen bg-base-200">
-	<!-- Navigation -->
-	<header class="navbar bg-base-100 shadow-sm border-b border-base-300">
-		<div class="navbar-start">
-			<a href="/" class="btn btn-ghost text-xl font-bold">
-				<Home size={24} />
-				Elkonor Nyheter
-			</a>
+<!-- Global loading indicator -->
+{#if isNavigating}
+	<div class="fixed top-0 left-0 right-0 z-50">
+		<div class="progress w-full h-1">
+			<div class="progress-bar bg-primary animate-pulse"></div>
 		</div>
+	</div>
+{/if}
 
-		<div class="navbar-end gap-2">
-			<button class="btn btn-ghost btn-circle" title="Varsler">
-				<div class="indicator">
-					<Bell size={20} />
-					<span class="badge badge-xs badge-primary indicator-item"></span>
-				</div>
-			</button>
-			<a href="/admin" class="btn btn-ghost btn-circle" title="Admin">
-				<Settings size={20} />
-			</a>
-		</div>
-	</header>
-
-	<!-- Main content -->
-	<main>
-		{@render children()}
-	</main>
-
-	<!-- Footer -->
-	<footer class="footer footer-center p-4 bg-base-100 text-base-content border-t border-base-300 mt-8">
-		<aside>
-			<p>© {new Date().getFullYear()} Elkonor - Internkommunikasjon</p>
-		</aside>
-	</footer>
+<div class="min-h-screen bg-base-100">
+	{@render children()}
 </div>
+
+<style>
+	@keyframes progress {
+		0% {
+			width: 0%;
+		}
+		100% {
+			width: 100%;
+		}
+	}
+
+	.progress {
+		background-color: rgba(0, 0, 0, 0.1);
+	}
+
+	.progress-bar {
+		height: 100%;
+		animation: progress 2s ease-in-out infinite;
+	}
+</style>

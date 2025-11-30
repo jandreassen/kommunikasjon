@@ -1,0 +1,24 @@
+version: '3.8'
+
+services:
+  kommunikasjon-db:
+    image: postgres:15-alpine
+    container_name: kommunikasjon-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: kommunikasjon
+    ports:
+      - "5433:5432"
+    volumes:
+      - kommunikasjon_postgres_data:/var/lib/postgresql/data
+      # Mount migrations directory for easy access
+      - ./backend/migrations:/migrations
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  kommunikasjon_postgres_data:
