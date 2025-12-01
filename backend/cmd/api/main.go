@@ -59,21 +59,20 @@ func setupRoutes(r *chi.Mux, newsHandler *news.Handler) {
 	r.Route("/api/news", func(r chi.Router) {
 		// Posts endpoints
 		r.Get("/posts", newsHandler.GetPosts)
-		r.Get("/posts/{id}", newsHandler.GetPostByID)  // GET single post
-
-		// TODO: Implement these endpoints
-		r.Post("/posts", notImplemented)               // Create post
-		r.Patch("/posts/{id}", notImplemented)         // Update post
-		r.Delete("/posts/{id}", notImplemented)        // Delete post
+		r.Get("/posts/{id}", newsHandler.GetPostByID)   // GET single post
+		r.Post("/posts", newsHandler.CreatePost)        // Create post (admin)
+		r.Patch("/posts/{id}", newsHandler.UpdatePost)  // Update post (admin)
+		r.Delete("/posts/{id}", newsHandler.DeletePost) // Delete post (admin)
 
 		// Comments endpoints
-		r.Get("/posts/{id}/comments", notImplemented)  // List comments
-		r.Post("/posts/{id}/comments", notImplemented) // Create comment
-		r.Delete("/comments/{commentId}", notImplemented) // Delete comment
+		r.Get("/posts/{id}/comments", newsHandler.GetComments)  // List comments
+		r.Post("/posts/{id}/comments", newsHandler.CreateComment) // Create comment
+		r.Delete("/comments/{commentId}", newsHandler.DeleteComment) // Delete comment
 
 		// Reactions endpoints
-		r.Post("/posts/{id}/reactions", notImplemented)   // Add reaction
-		r.Delete("/reactions/{reactionId}", notImplemented) // Remove reaction
+		r.Post("/posts/{id}/reactions", newsHandler.AddReaction)              // Add reaction
+		r.Delete("/posts/{id}/reactions/{type}", newsHandler.DeleteReaction)  // Remove reaction by type
+		r.Delete("/reactions/{reactionId}", newsHandler.DeleteReactionByID)   // Remove reaction by ID
 
 		// Read receipts
 		r.Post("/posts/{id}/read", newsHandler.MarkPostAsRead)  // Mark as read

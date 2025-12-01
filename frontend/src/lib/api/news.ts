@@ -1,7 +1,7 @@
 // src/lib/api/news.ts
 // API-lag for nyheter/kommunikasjon
 
-import type { Post, PostStats, GetPostResponse } from '$lib/types';
+import type { Post, PostStats, GetPostResponse, Comment } from '$lib/types';
 import { env } from '$env/dynamic/public';
 import { markAsRead as markPostAsReadInStore } from '$lib/stores/readStore';
 import { toggleReaction, type ReactionType } from '$lib/stores/reactionsStore';
@@ -215,48 +215,243 @@ export function markPostAsRead(postId: string): void {
 }
 
 /**
- * Toggle a reaction on a post (V1: Local state only)
+ * Toggle a reaction on a post (V2: Backend with localStorage fallback)
  *
  * Reactions are toggled: if user already has the reaction, it's removed. Otherwise, it's added.
+ * - Tries backend API first when available
+ * - Falls back to localStorage if backend fails or is not configured
  *
- * TODO: When backend is ready, this should call:
- * POST /api/news/posts/{id}/reactions (to add)
- * DELETE /api/news/reactions/{reactionId} (to remove)
- * with headers: X-Company-ID, X-User-ID
- *
- * For now, only updates local reactionsStore and persists to localStorage
+ * @returns Promise that resolves when reaction is toggled
  */
-export function togglePostReaction(postId: string, type: ReactionType): void {
-	// V1: Only update local state
+export async function togglePostReaction(postId: string, type: ReactionType): Promise<void> {
+	// Optimistically update local state first for instant UI feedback
 	const wasAdded = toggleReaction(postId, type);
 
-	// TODO V2: Call backend endpoint when database is ready
-	// Example implementation:
-	// if (!USE_MOCK) {
-	//   if (wasAdded) {
-	//     // Add reaction
-	//     const url = `${API_BASE_URL}/api/news/posts/${postId}/reactions`;
-	//     await fetch(url, {
-	//       method: 'POST',
-	//       headers: {
-	//         'Content-Type': 'application/json',
-	//         'X-Company-ID': DEV_COMPANY_ID,
-	//         'X-User-ID': '<user-uuid>'
-	//       },
-	//       body: JSON.stringify({ type })
-	//     });
-	//   } else {
-	//     // Remove reaction
-	//     const url = `${API_BASE_URL}/api/news/reactions/${reactionId}`;
-	//     await fetch(url, {
-	//       method: 'DELETE',
-	//       headers: {
-	//         'X-Company-ID': DEV_COMPANY_ID,
-	//         'X-User-ID': '<user-uuid>'
-	//       }
-	//     });
-	//   }
-	// }
+	// Try backend API if configured
+	if (API_BASE_URL) {
+		try {
+			if (wasAdded) {
+				// Add reaction via backend
+				const url = `${API_BASE_URL}/api/news/posts/${postId}/reactions`;
+				const response = await fetch(url, {
+					method: 'POST',
+					headers: {
+						'Content-Type': 'application/json',
+						'X-Company-ID': DEV_COMPANY_ID,
+						'X-User-ID': 'user-current' // TODO: Get from auth context
+					},
+					body: JSON.stringify({ type })
+				});
+
+				if (!response.ok) {
+					console.warn(`Backend failed to add reaction: ${response.status}`);
+					// Keep local state since we already updated optimistically
+				}
+			} else {
+				// Remove reaction via backend
+				// Note: We need reaction ID from backend to delete
+				// For now, we'll use an alternative endpoint pattern
+				const url = `${API_BASE_URL}/api/news/posts/${postId}/reactions/${type}`;
+				const response = await fetch(url, {
+					method: 'DELETE',
+					headers: {
+						'X-Company-ID': DEV_COMPANY_ID,
+						'X-User-ID': 'user-current' // TODO: Get from auth context
+					}
+				});
+
+				if (!response.ok) {
+					console.warn(`Backend failed to remove reaction: ${response.status}`);
+					// Keep local state since we already updated optimistically
+				}
+			}
+		} catch (error) {
+			console.warn('Failed to sync reaction with backend, using local state only:', error);
+			// Keep local state - optimistic update already applied
+		}
+	}
+
+	// If no backend configured, local state (already updated) is the source of truth
+}
+
+/**
+ * Get comments for a post
+ * V1: Returns mock data from local state
+ * TODO V2: Call backend GET /api/news/posts/{id}/comments
+ */
+export async function getComments(postId: string): Promise<Comment[]> {
+	// Simulate network delay
+	await delay(200);
+
+	// Import mock data
+	const { comments } = await import('./mock-data');
+
+	// Filter comments for this post and sort by creation date
+	return comments
+		.filter((c) => c.postId === postId)
+		.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+}
+
+/**
+ * Post a new comment
+ * V1: Adds to local mock data (in-memory only, resets on refresh)
+ * TODO V2: Call backend POST /api/news/posts/{id}/comments
+ */
+export async function postComment(postId: string, content: string): Promise<Comment> {
+	// Simulate network delay
+	await delay(300);
+
+	// Create new comment (mock)
+	const newComment: Comment = {
+		id: `comment-${Date.now()}`,
+		postId,
+		authorId: 'user-current',
+		authorName: 'Deg', // Mock current user
+		content,
+		createdAt: new Date().toISOString()
+	};
+
+	// Add to mock data (in-memory)
+	const { comments } = await import('./mock-data');
+	comments.push(newComment);
+
+	return newComment;
+}
+
+/**
+ * Delete a comment
+ * V1: Removes from local mock data (in-memory only)
+ * TODO V2: Call backend DELETE /api/news/comments/{commentId}
+ */
+export async function deleteComment(commentId: string): Promise<boolean> {
+	// Simulate network delay
+	await delay(200);
+
+	// Remove from mock data (in-memory)
+	const { comments } = await import('./mock-data');
+	const index = comments.findIndex((c) => c.id === commentId);
+	if (index !== -1) {
+		comments.splice(index, 1);
+		return true;
+	}
+
+	return false;
+}
+
+/**
+ * Create a new post (Admin)
+ * V1: Adds to local mock data (in-memory only, resets on refresh)
+ * TODO V2: Call backend POST /api/news/posts
+ */
+export async function createPost(data: CreatePostRequest): Promise<Post> {
+	// Simulate network delay
+	await delay(400);
+
+	// Create new post (mock)
+	const newPost: Post = {
+		id: `post-${Date.now()}`,
+		title: data.title,
+		summary: data.summary,
+		content: data.content,
+		category: data.category,
+		priority: data.priority,
+		segmentIds: data.segmentIds,
+		isPinned: data.isPinned || false,
+		authorId: 'user-admin',
+		authorName: 'Admin Bruker', // Mock current admin user
+		createdAt: new Date().toISOString(),
+		updatedAt: new Date().toISOString()
+	};
+
+	// Add to mock data (in-memory)
+	const { posts } = await import('./mock-data');
+	posts.unshift(newPost); // Add to beginning
+
+	return newPost;
+}
+
+export interface CreatePostRequest {
+	title: string;
+	summary: string;
+	content: string;
+	category: string;
+	priority: 'normal' | 'important' | 'critical';
+	segmentIds: string[];
+	isPinned?: boolean;
+}
+
+/**
+ * Update an existing post (Admin)
+ * V1: Updates local mock data (in-memory only, resets on refresh)
+ * TODO V2: Call backend PATCH /api/news/posts/:id
+ */
+export async function updatePost(postId: string, data: UpdatePostRequest): Promise<Post> {
+	// Simulate network delay
+	await delay(400);
+
+	// Update in mock data (in-memory)
+	const { posts } = await import('./mock-data');
+	const index = posts.findIndex((p) => p.id === postId);
+
+	if (index === -1) {
+		throw new NewsApiError(404, 'NOT_FOUND', 'Post not found');
+	}
+
+	const updatedPost: Post = {
+		...posts[index],
+		...data,
+		updatedAt: new Date().toISOString()
+	};
+
+	posts[index] = updatedPost;
+
+	return updatedPost;
+}
+
+export interface UpdatePostRequest {
+	title?: string;
+	summary?: string;
+	content?: string;
+	category?: string;
+	priority?: 'normal' | 'important' | 'critical';
+	segmentIds?: string[];
+	isPinned?: boolean;
+}
+
+/**
+ * Delete a post (Admin)
+ * V1: Removes from local mock data (in-memory only)
+ * TODO V2: Call backend DELETE /api/news/posts/:id
+ */
+export async function deletePost(postId: string): Promise<boolean> {
+	// Simulate network delay
+	await delay(300);
+
+	// Remove from mock data (in-memory)
+	const { posts, comments, reactions } = await import('./mock-data');
+	const postIndex = posts.findIndex((p) => p.id === postId);
+
+	if (postIndex === -1) {
+		return false;
+	}
+
+	// Remove post
+	posts.splice(postIndex, 1);
+
+	// Also remove associated comments and reactions
+	const commentIndices = comments
+		.map((c, i) => (c.postId === postId ? i : -1))
+		.filter((i) => i !== -1)
+		.reverse(); // Reverse to delete from end first
+	commentIndices.forEach((i) => comments.splice(i, 1));
+
+	const reactionIndices = reactions
+		.map((r, i) => (r.postId === postId ? i : -1))
+		.filter((i) => i !== -1)
+		.reverse();
+	reactionIndices.forEach((i) => reactions.splice(i, 1));
+
+	return true;
 }
 
 // Helper function for simulating API delay

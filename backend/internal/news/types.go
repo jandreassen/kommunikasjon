@@ -87,3 +87,66 @@ type ReadReceipt struct {
 	CompanyID string    `json:"companyId" db:"company_id"`
 	CreatedAt time.Time `json:"createdAt" db:"created_at"`
 }
+
+// Comment represents a comment on a post
+type Comment struct {
+	ID         string    `json:"id" db:"id"`
+	PostID     string    `json:"postId" db:"post_id"`
+	AuthorID   string    `json:"authorId" db:"author_id"`
+	AuthorName *string   `json:"authorName,omitempty" db:"author_name"`
+	Content    string    `json:"content" db:"content"`
+	CreatedAt  time.Time `json:"createdAt" db:"created_at"`
+}
+
+// GetCommentsResponse is the response for GET /api/news/posts/{id}/comments
+type GetCommentsResponse struct {
+	Items []Comment `json:"items"`
+}
+
+// CreateCommentRequest is the request for POST /api/news/posts/{id}/comments
+type CreateCommentRequest struct {
+	Content string `json:"content"`
+}
+
+// CreateCommentResponse is the response for POST /api/news/posts/{id}/comments
+type CreateCommentResponse struct {
+	Comment Comment `json:"comment"`
+}
+
+// DeleteCommentResponse is the response for DELETE /api/news/comments/{id}
+type DeleteCommentResponse struct {
+	Success bool `json:"success"`
+}
+
+// ReactionType represents the type of reaction
+type ReactionType string
+
+const (
+	ReactionLike ReactionType = "like"
+	ReactionLove ReactionType = "love"
+	ReactionSeen ReactionType = "seen"
+)
+
+// Reaction represents a user reaction on a post
+type Reaction struct {
+	ID        string       `json:"id" db:"id"`
+	PostID    string       `json:"postId" db:"post_id"`
+	UserID    string       `json:"userId" db:"user_id"`
+	Type      ReactionType `json:"type" db:"type"`
+	CreatedAt time.Time    `json:"createdAt" db:"created_at"`
+}
+
+// AddReactionRequest is the request for POST /api/news/posts/{id}/reactions
+type AddReactionRequest struct {
+	Type ReactionType `json:"type"`
+}
+
+// AddReactionResponse is the response for POST /api/news/posts/{id}/reactions
+type AddReactionResponse struct {
+	Reaction Reaction `json:"reaction"`
+}
+
+// DeleteReactionResponse is the response for DELETE /api/news/reactions/{id}
+type DeleteReactionResponse struct {
+	Success bool `json:"success"`
+}

@@ -298,3 +298,412 @@ func (r *Repository) MarkPostAsRead(ctx context.Context, postID, userID, company
 
 	return nil
 }
+
+// GetComments retrieves all comments for a post, sorted by creation time
+func (r *Repository) GetComments(ctx context.Context, postID string) ([]Comment, error) {
+	query := `
+		SELECT id, post_id, author_id, author_name, content, created_at
+		FROM news_comments
+		WHERE post_id = $1
+		ORDER BY created_at ASC
+	`
+
+	rows, err := r.db.QueryContext(ctx, query, postID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query comments: %w", err)
+	}
+	defer rows.Close()
+
+	var comments []Comment
+	for rows.Next() {
+		var comment Comment
+		err := rows.Scan(
+			&comment.ID,
+			&comment.PostID,
+			&comment.AuthorID,
+			&comment.AuthorName,
+			&comment.Content,
+			&comment.CreatedAt,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan comment: %w", err)
+		}
+		comments = append(comments, comment)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating comments: %w", err)
+	}
+
+	return comments, nil
+}
+
+// CreateComment creates a new comment on a post
+func (r *Repository) CreateComment(ctx context.Context, postID, authorID, authorName, content, companyID string) (*Comment, error) {
+	// Verify that the post exists and belongs to the company (RLS will handle this)
+	var postExists bool
+	err := r.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM news_posts WHERE id = $1)", postID).Scan(&postExists)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check post existence: %w", err)
+	}
+	if !postExists {
+		return nil, sql.ErrNoRows // Post not found or access denied by RLS
+	}
+
+	query := `
+		INSERT INTO news_comments (post_id, author_id, author_name, content, company_id, created_at)
+		VALUES ($1, $2, $3, $4, $5, now())
+		RETURNING id, post_id, author_id, author_name, content, created_at
+	`
+
+	var comment Comment
+	err = r.db.QueryRowContext(ctx, query, postID, authorID, authorName, content, companyID).Scan(
+		&comment.ID,
+		&comment.PostID,
+		&comment.AuthorID,
+		&comment.AuthorName,
+		&comment.Content,
+		&comment.CreatedAt,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create comment: %w", err)
+	}
+
+	return &comment, nil
+}
+
+// DeleteComment deletes a comment by ID
+// Returns sql.ErrNoRows if the comment doesn't exist or doesn't belong to the company
+func (r *Repository) DeleteComment(ctx context.Context, commentID string) error {
+	query := `
+		DELETE FROM news_comments
+		WHERE id = $1
+	`
+
+	result, err := r.db.ExecContext(ctx, query, commentID)
+	if err != nil {
+		return fmt.Errorf("failed to delete comment: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	if rowsAffected == 0 {
+		return sql.ErrNoRows // Comment not found or access denied by RLS
+	}
+
+	return nil
+}
+
+// AddReaction adds a reaction to a post (idempotent via UNIQUE constraint)
+// If the user already has this reaction type on this post, it returns the existing reaction
+func (r *Repository) AddReaction(ctx context.Context, postID, userID, companyID string, reactionType ReactionType) (*Reaction, error) {
+	// Verify that the post exists and belongs to the company (RLS will handle this)
+	var postExists bool
+	err := r.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM news_posts WHERE id = $1)", postID).Scan(&postExists)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check post existence: %w", err)
+	}
+	if !postExists {
+		return nil, sql.ErrNoRows // Post not found or access denied by RLS
+	}
+
+	// Insert or return existing reaction (idempotent via ON CONFLICT)
+	query := `
+		INSERT INTO news_reactions (post_id, user_id, company_id, type, created_at)
+		VALUES ($1, $2, $3, $4, now())
+		ON CONFLICT (post_id, user_id, type) DO UPDATE
+		SET created_at = news_reactions.created_at
+		RETURNING id, post_id, user_id, type, created_at
+	`
+
+	var reaction Reaction
+	err = r.db.QueryRowContext(ctx, query, postID, userID, companyID, string(reactionType)).Scan(
+		&reaction.ID,
+		&reaction.PostID,
+		&reaction.UserID,
+		&reaction.Type,
+		&reaction.CreatedAt,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to add reaction: %w", err)
+	}
+
+	return &reaction, nil
+}
+
+// DeleteReaction deletes a reaction by post ID, user ID, and type
+// This allows deleting without knowing the reaction ID
+// Returns sql.ErrNoRows if the reaction doesn't exist
+func (r *Repository) DeleteReaction(ctx context.Context, postID, userID string, reactionType ReactionType) error {
+	query := `
+		DELETE FROM news_reactions
+		WHERE post_id = $1 AND user_id = $2 AND type = $3
+	`
+
+	result, err := r.db.ExecContext(ctx, query, postID, userID, string(reactionType))
+	if err != nil {
+		return fmt.Errorf("failed to delete reaction: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	if rowsAffected == 0 {
+		return sql.ErrNoRows // Reaction not found
+	}
+
+	return nil
+}
+
+// DeleteReactionByID deletes a reaction by its ID
+// Returns sql.ErrNoRows if the reaction doesn't exist or doesn't belong to the company
+func (r *Repository) DeleteReactionByID(ctx context.Context, reactionID string) error {
+	query := `
+		DELETE FROM news_reactions
+		WHERE id = $1
+	`
+
+	result, err := r.db.ExecContext(ctx, query, reactionID)
+	if err != nil {
+		return fmt.Errorf("failed to delete reaction: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	if rowsAffected == 0 {
+		return sql.ErrNoRows // Reaction not found or access denied by RLS
+	}
+
+	return nil
+}
+
+// CreatePost creates a new news post
+// RLS will automatically set company_id from session
+func (r *Repository) CreatePost(ctx context.Context, req CreatePostRequest, authorID, authorName, companyID string) (*Post, error) {
+	// Generate UUID for new post
+	postID := uuid.New().String()
+
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	// Insert post
+	query := `
+		INSERT INTO news_posts (
+			id, title, summary, content, category, author_id, author_name,
+			priority, is_pinned, company_id, created_at, updated_at
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now(), now())
+		RETURNING id, title, summary, content, category, author_id, author_name,
+		          created_at, updated_at, priority, is_pinned
+	`
+
+	var post Post
+	err = tx.QueryRowContext(
+		ctx, query,
+		postID, req.Title, req.Summary, req.Content, req.Category,
+		authorID, authorName, req.Priority, req.IsPinned, companyID,
+	).Scan(
+		&post.ID, &post.Title, &post.Summary, &post.Content, &post.Category,
+		&post.AuthorID, &post.AuthorName, &post.CreatedAt, &post.UpdatedAt,
+		&post.Priority, &post.IsPinned,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to insert post: %w", err)
+	}
+
+	// Insert segment associations
+	if len(req.SegmentIDs) > 0 {
+		segmentQuery := `
+			INSERT INTO news_post_segments (post_id, segment_id, company_id)
+			VALUES ($1, $2, $3)
+		`
+		for _, segmentID := range req.SegmentIDs {
+			_, err = tx.ExecContext(ctx, segmentQuery, postID, segmentID, companyID)
+			if err != nil {
+				return nil, fmt.Errorf("failed to insert segment association: %w", err)
+			}
+		}
+	}
+
+	if err = tx.Commit(); err != nil {
+		return nil, fmt.Errorf("failed to commit transaction: %w", err)
+	}
+
+	post.SegmentIDs = req.SegmentIDs
+	return &post, nil
+}
+
+// CreatePostRequest represents the data needed to create a post
+type CreatePostRequest struct {
+	Title      string       `json:"title"`
+	Summary    string       `json:"summary"`
+	Content    string       `json:"content"`
+	Category   string       `json:"category"`
+	Priority   PostPriority `json:"priority"`
+	SegmentIDs []string     `json:"segmentIds"`
+	IsPinned   bool         `json:"isPinned"`
+}
+
+// UpdatePost updates an existing post
+// Returns sql.ErrNoRows if post doesn't exist or doesn't belong to company
+func (r *Repository) UpdatePost(ctx context.Context, postID string, req UpdatePostRequest, companyID string) (*Post, error) {
+	// Verify post exists and belongs to company
+	var exists bool
+	err := r.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM news_posts WHERE id = $1)", postID).Scan(&exists)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check post existence: %w", err)
+	}
+	if !exists {
+		return nil, sql.ErrNoRows
+	}
+
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	// Build dynamic update query based on provided fields
+	updates := []string{}
+	args := []interface{}{}
+	argPos := 1
+
+	if req.Title != nil {
+		updates = append(updates, fmt.Sprintf("title = $%d", argPos))
+		args = append(args, *req.Title)
+		argPos++
+	}
+	if req.Summary != nil {
+		updates = append(updates, fmt.Sprintf("summary = $%d", argPos))
+		args = append(args, *req.Summary)
+		argPos++
+	}
+	if req.Content != nil {
+		updates = append(updates, fmt.Sprintf("content = $%d", argPos))
+		args = append(args, *req.Content)
+		argPos++
+	}
+	if req.Category != nil {
+		updates = append(updates, fmt.Sprintf("category = $%d", argPos))
+		args = append(args, *req.Category)
+		argPos++
+	}
+	if req.Priority != nil {
+		updates = append(updates, fmt.Sprintf("priority = $%d", argPos))
+		args = append(args, *req.Priority)
+		argPos++
+	}
+	if req.IsPinned != nil {
+		updates = append(updates, fmt.Sprintf("is_pinned = $%d", argPos))
+		args = append(args, *req.IsPinned)
+		argPos++
+	}
+
+	// Always update updated_at
+	updates = append(updates, "updated_at = now()")
+
+	// Add postID as last argument
+	args = append(args, postID)
+
+	query := fmt.Sprintf(`
+		UPDATE news_posts
+		SET %s
+		WHERE id = $%d
+		RETURNING id, title, summary, content, category, author_id, author_name,
+		          created_at, updated_at, priority, is_pinned
+	`, strings.Join(updates, ", "), argPos)
+
+	var post Post
+	err = tx.QueryRowContext(ctx, query, args...).Scan(
+		&post.ID, &post.Title, &post.Summary, &post.Content, &post.Category,
+		&post.AuthorID, &post.AuthorName, &post.CreatedAt, &post.UpdatedAt,
+		&post.Priority, &post.IsPinned,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update post: %w", err)
+	}
+
+	// Update segment associations if provided
+	if req.SegmentIDs != nil {
+		// Delete existing associations
+		_, err = tx.ExecContext(ctx, "DELETE FROM news_post_segments WHERE post_id = $1", postID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to delete old segment associations: %w", err)
+		}
+
+		// Insert new associations
+		if len(req.SegmentIDs) > 0 {
+			segmentQuery := `
+				INSERT INTO news_post_segments (post_id, segment_id, company_id)
+				VALUES ($1, $2, $3)
+			`
+			for _, segmentID := range req.SegmentIDs {
+				_, err = tx.ExecContext(ctx, segmentQuery, postID, segmentID, companyID)
+				if err != nil {
+					return nil, fmt.Errorf("failed to insert segment association: %w", err)
+				}
+			}
+		}
+	}
+
+	if err = tx.Commit(); err != nil {
+		return nil, fmt.Errorf("failed to commit transaction: %w", err)
+	}
+
+	// Fetch segment IDs
+	segmentIDs, err := r.getSegmentIDsForPost(ctx, postID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch segment IDs: %w", err)
+	}
+	post.SegmentIDs = segmentIDs
+
+	return &post, nil
+}
+
+// UpdatePostRequest represents the fields that can be updated (all optional)
+type UpdatePostRequest struct {
+	Title      *string       `json:"title,omitempty"`
+	Summary    *string       `json:"summary,omitempty"`
+	Content    *string       `json:"content,omitempty"`
+	Category   *string       `json:"category,omitempty"`
+	Priority   *PostPriority `json:"priority,omitempty"`
+	SegmentIDs []string      `json:"segmentIds,omitempty"`
+	IsPinned   *bool         `json:"isPinned,omitempty"`
+}
+
+// DeletePost deletes a post and all associated data (comments, reactions, read receipts, segments)
+// Returns sql.ErrNoRows if post doesn't exist or doesn't belong to company
+func (r *Repository) DeletePost(ctx context.Context, postID string) error {
+	// Note: Foreign key constraints with CASCADE will handle deletion of:
+	// - news_comments
+	// - news_reactions
+	// - news_read_receipts
+	// - news_post_segments
+
+	result, err := r.db.ExecContext(ctx, "DELETE FROM news_posts WHERE id = $1", postID)
+	if err != nil {
+		return fmt.Errorf("failed to delete post: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	if rowsAffected == 0 {
+		return sql.ErrNoRows // Post not found or access denied by RLS
+	}
+
+	return nil
+}

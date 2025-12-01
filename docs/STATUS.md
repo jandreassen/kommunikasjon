@@ -1,23 +1,31 @@
 # STATUS – Kommunikasjonsapp
 
-**Sist oppdatert:** 2025-11-30 (UI-refaktorering til Elkonor-designsystem + bugfix)
+**Sist oppdatert:** 2025-12-01 (Admin CRUD + UX-forbedringer)
 **Formål:** Oversikt over status for utviklingen av nyhets- og kommunikasjonsmodulen (backend + frontend).
 
 ---
 
-## 📅 SISTE ØKT (2025-11-30)
+## 📅 SISTE ØKT (2025-12-01)
 
 **Gjennomført:**
-- ✅ Full UI-refaktorering til Elkonor designsystem (matcher Bestilling-appen)
-- ✅ Implementert Ocean Blue (#0D7AB3) primary, Outfit font, konsistent kort-design
-- ✅ Fikset bug: `getPostById` har nå automatisk fallback til mock-data
-- ✅ Testet frontend - alt fungerer som forventet (åpne nyheter, filter, søk)
+- ✅ **Admin CRUD komplett** - Opprett, rediger og slett nyheter
+  - Backend: `POST /api/news/posts`, `PATCH /api/news/posts/{id}`, `DELETE /api/news/posts/{id}`
+  - Repository-pattern med transaksjonsstøtte og dynamisk updatering
+  - Validering av alle påkrevde felter (tittel, sammendrag, innhold, kategori, segmenter)
+- ✅ **Admin UI-forbedringer**
+  - Refaktorert admin-liste til å bruke PostCard-komponent (samme layout som feed)
+  - Tre-prikk meny (⋮) i admin-modus for rediger/slett-handlinger
+  - Slettebekreftelse vises under kortet (ikke inline)
+- ✅ **PostEditor visuell oppgradering**
+  - Løst "alt er hvitt"-problem med seksjonering
+  - To tydelige seksjoner: "INNHOLD" og "INNSTILLINGER" med borders og bakgrunnsfarger
+  - Bedre kontrast på inputfelt (`bg-base-200` på inputs i `bg-base-100` seksjoner)
+  - Visuelle separatorer på header og footer
 
 **Neste steg:**
+- Markdown-editor for rik tekstformatering (bullets, bold, italic)
+- Filvedlegg og skjermbilder (upload + paste)
 - Teste backend når Go-binaries kan kjøres (avventer IT)
-- Implementere kommentarer (UI + API)
-- Implementere reaksjoner mot backend (erstatte localStorage)
-- Admin-grensesnitt for å opprette/redigere poster
 
 ---
 
@@ -42,10 +50,19 @@ Backend må testes på en annen maskin eller når IT åpner for Go-binaries.
 **Implementert i kode (ikke runtime-testet):**
 - Alle tabeller implementert (posts, comments, reactions, segments, post_segments, read_receipts)
 - RLS aktivert og middleware for multi-tenant isolasjon
-- Repository-pattern komplett
+- Repository-pattern komplett med transaksjonsstøtte
 - GET /api/news/posts (liste m/ filtrering, paging, metadata)
 - GET /api/news/posts/{id} (enkeltpost m/ stats)
 - POST /api/news/posts/{id}/read (read receipt)
+- **POST /api/news/posts (opprett post med segmenter)**
+- **PATCH /api/news/posts/{id} (oppdater post med dynamisk query-bygging)**
+- **DELETE /api/news/posts/{id} (slett post med cascade)**
+- GET /api/news/posts/{id}/comments (liste kommentarer)
+- POST /api/news/posts/{id}/comments (opprett kommentar)
+- DELETE /api/news/comments/{commentId} (slett kommentar)
+- POST /api/news/posts/{id}/reactions (legg til reaksjon, idempotent)
+- DELETE /api/news/posts/{id}/reactions/{type} (slett reaksjon etter type)
+- DELETE /api/news/reactions/{reactionId} (slett reaksjon etter ID)
 - Seed-data for dev
 - Chi v5 router + strukturert API
 
@@ -56,11 +73,9 @@ Backend må testes på en annen maskin eller når IT åpner for Go-binaries.
 - Tabeller og RLS-policies opprettet
 
 **Gjenstår (ikke implementert):**
-- Reaksjons-endepunkter (POST/DELETE)
-- Kommentar-endepunkter (GET/POST/DELETE)
-- POST/PATCH/DELETE posts (admin)
-- Statistikkendepunkter
-- JWT-autentisering (erstatter X-Company-ID)
+- Statistikkendepunkter (aggregert data)
+- Segment-administrasjon (CRUD for segmenter)
+- JWT-autentisering (erstatter X-Company-ID og X-User-ID headers)
 
 ---
 
@@ -82,17 +97,23 @@ Backend må testes på en annen maskin eller når IT åpner for Go-binaries.
 - API-integrasjon for GET /posts og GET /posts/{id} med trygg fallback
 - Read receipts V1 (localStorage-basert)
 - Reaksjoner V1 (localStorage-basert)
+- **Admin-grensesnitt komplett:**
+  - `/admin` - Dashboard med navigasjon
+  - `/admin/news` - CRUD for nyheter
+  - PostEditor-komponent med validering og character limits
+  - PostCard i admin-modus med tre-prikk meny
+  - Slettebekreftelse med varsel
 - Svelte runes ($state, $derived, $effect)
 - Tailwind + DaisyUI
 - **UI-melding** når mock-data brukes (backend utilgjengelig)
 - **PUBLIC_API_BASE_URL** konfigurert til `http://localhost:8080`
-- **Bugfix:** getPostById faller nå tilbake til mock ved feil (ingen "Kunne ikke laste"-feil)
 
 **Gjenstår:**
 - Reell backend-integrasjon for read receipts
 - Reell backend-integrasjon for reaksjoner
 - Kommentarer (UI + API)
-- Admin-dashbord (opprett/rediger)
+- Markdown-editor for rik tekstformatering
+- Filvedlegg og bildeupload
 - Paging i feed
 
 ---
@@ -124,7 +145,16 @@ Backend må testes på en annen maskin eller når IT åpner for Go-binaries.
 |----------|--------|--------|-------------|
 | `/api/news/posts` | GET | 🟡 Implementert | Liste med filtrering/paging/stats (ikke testet) |
 | `/api/news/posts/{id}` | GET | 🟡 Implementert | Enkeltpost med aggregert statistikk (ikke testet) |
+| `/api/news/posts` | POST | 🟡 Implementert | Opprett ny post med segmenter (ikke testet) |
+| `/api/news/posts/{id}` | PATCH | 🟡 Implementert | Oppdater eksisterende post (ikke testet) |
+| `/api/news/posts/{id}` | DELETE | 🟡 Implementert | Slett post med cascade (ikke testet) |
 | `/api/news/posts/{id}/read` | POST | 🟡 Implementert | Marker som lest (ikke testet) |
+| `/api/news/posts/{id}/comments` | GET | 🟡 Implementert | Liste kommentarer (ikke testet) |
+| `/api/news/posts/{id}/comments` | POST | 🟡 Implementert | Opprett kommentar (ikke testet) |
+| `/api/news/comments/{commentId}` | DELETE | 🟡 Implementert | Slett kommentar (ikke testet) |
+| `/api/news/posts/{id}/reactions` | POST | 🟡 Implementert | Legg til reaksjon (idempotent, ikke testet) |
+| `/api/news/posts/{id}/reactions/{type}` | DELETE | 🟡 Implementert | Slett reaksjon etter type (ikke testet) |
+| `/api/news/reactions/{reactionId}` | DELETE | 🟡 Implementert | Slett reaksjon etter ID (ikke testet) |
 
 ---
 
@@ -133,30 +163,32 @@ Backend må testes på en annen maskin eller når IT åpner for Go-binaries.
 | Komponent / Side | Status | Beskrivelse |
 |------------------|--------|-------------|
 | Feed (`/`) | ✅ | Liste med filtrering + søk |
-| PostCard | ✅ | Kortvisning m/ badges |
+| PostCard | ✅ | Kortvisning m/ badges + admin-modus |
 | NewsModal | ✅ | Full post, loading/error/success |
 | reactionsStore | ✅ | Lokal toggle av reaksjoner |
 | readStore | ✅ | Lokal leselogikk |
 | API integration | ✅ | Mock + real backend via PUBLIC_API_BASE_URL |
+| Admin Dashboard (`/admin`) | ✅ | Oversikt med navigasjon |
+| Admin News (`/admin/news`) | ✅ | CRUD for nyheter |
+| PostEditor | ✅ | Form for opprett/rediger med validering |
 
 ---
 
 # 🔄 Ikke implementert (men planlagt)
 
 ## Backend
-- Reaksjoner (POST/DELETE)
-- Kommentarer (GET/POST/DELETE)
-- Opprett/rediger/slett post
-- Segment-administrasjon
-- Utvidet statistikk
-- JWT-basert auth
+- Segment-administrasjon (CRUD for segmenter)
+- Utvidet statistikk (aggregerte tall, trender)
+- JWT-basert auth (erstatte X-Company-ID og X-User-ID headers)
 
 ## Frontend
-- Kommentarer med UI
-- Reell backend for read + reactions
-- Admin-grensesnitt
+- Kommentarer UI (visning og opprettelse)
+- Reell backend-integrasjon for read receipts
+- Reell backend-integrasjon for reaksjoner
+- Markdown-editor for rik tekstformatering
+- Filvedlegg og bildeupload/paste
 - Paging i feed
-- Admin-dashbord for statistikk og segmenter
+- Admin for segment-administrasjon
 
 ---
 
