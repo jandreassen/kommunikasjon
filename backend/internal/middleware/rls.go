@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"log"
 	"net/http"
 )
@@ -47,12 +48,14 @@ func RLSMiddleware(db *sql.DB) func(http.Handler) http.Handler {
 			defer tx.Rollback() // Rollback if not committed
 
 			// Set the RLS context variable for this transaction
-			_, err = tx.ExecContext(ctx, "SET LOCAL app.current_company_id = $1", companyID)
+			query := fmt.Sprintf("SET LOCAL app.current_company_id = '%s'", companyID)
+			_, err = tx.ExecContext(ctx, query)
 			if err != nil {
 				log.Printf("Failed to set RLS context: %v", err)
 				http.Error(w, "Internal server error", http.StatusInternalServerError)
 				return
 			}
+		log.Printf("RLS: Set company_id to '%s' for %s %s", companyID, r.Method, r.URL.Path)
 
 			// Add company_id to request context for handlers to use
 			ctx = context.WithValue(ctx, companyIDKey, companyID)
@@ -97,4 +100,12 @@ func GetCompanyID(ctx context.Context) string {
 		return companyID
 	}
 	return ""
+}
+
+// GetTx retrieves the transaction from request context
+func GetTx(ctx context.Context) (*sql.Tx, bool) {
+	if tx, ok := ctx.Value("tx").(*sql.Tx); ok {
+		return tx, true
+	}
+	return nil, false
 }

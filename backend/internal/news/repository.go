@@ -7,7 +7,15 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	appMiddleware "kommunikasjon/internal/middleware"
 )
+
+// queryable is an interface that can be either *sql.DB or *sql.Tx
+type queryable interface {
+	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...interface{}) *sql.Row
+	ExecContext(ctx context.Context, query string, args ...interface{}) (sql.Result, error)
+}
 
 // Repository handles database operations for news module
 type Repository struct {
@@ -17,6 +25,14 @@ type Repository struct {
 // NewRepository creates a new news repository
 func NewRepository(db *sql.DB) *Repository {
 	return &Repository{db: db}
+}
+
+// getQueryable returns the transaction from context if available, otherwise the db connection
+func (r *Repository) getQueryable(ctx context.Context) queryable {
+	if tx, ok := appMiddleware.GetTx(ctx); ok {
+		return tx
+	}
+	return r.db
 }
 
 // GetPosts retrieves posts with filtering and pagination
@@ -57,8 +73,10 @@ func (r *Repository) GetPosts(ctx context.Context, filters PostFilters) ([]PostL
 		WHERE %s
 	`, whereClause)
 
+	q := r.getQueryable(ctx)
+
 	var totalCount int
-	err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&totalCount)
+	err := q.QueryRowContext(ctx, countQuery, args...).Scan(&totalCount)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to count posts: %w", err)
 	}
@@ -107,7 +125,7 @@ func (r *Repository) GetPosts(ctx context.Context, filters PostFilters) ([]PostL
 			GROUP BY post_id
 		) reaction_counts ON reaction_counts.post_id = p.id
 		LEFT JOIN (
-			SELECT post_id, COALESCE(SUM(read_count), 0) as total_reads
+			SELECT post_id, COUNT(*) as total_reads
 			FROM news_read_receipts
 			GROUP BY post_id
 		) read_counts ON read_counts.post_id = p.id
@@ -118,7 +136,7 @@ func (r *Repository) GetPosts(ctx context.Context, filters PostFilters) ([]PostL
 
 	args = append(args, limit, offset)
 
-	rows, err := r.db.QueryContext(ctx, query, args...)
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to query posts: %w", err)
 	}
@@ -147,13 +165,6 @@ func (r *Repository) GetPosts(ctx context.Context, filters PostFilters) ([]PostL
 			return nil, 0, fmt.Errorf("failed to scan post: %w", err)
 		}
 
-		// Fetch segment IDs for this post
-		segmentIDs, err := r.getSegmentIDsForPost(ctx, item.ID)
-		if err != nil {
-			return nil, 0, fmt.Errorf("failed to fetch segment IDs for post %s: %w", item.ID, err)
-		}
-		item.SegmentIDs = segmentIDs
-
 		posts = append(posts, item)
 	}
 
@@ -161,18 +172,32 @@ func (r *Repository) GetPosts(ctx context.Context, filters PostFilters) ([]PostL
 		return nil, 0, fmt.Errorf("error iterating posts: %w", err)
 	}
 
+	// Close rows before fetching segment IDs (can't have multiple active queries on same transaction)
+	rows.Close()
+
+	// Now fetch segment IDs for each post
+	for i := range posts {
+		segmentIDs, err := r.getSegmentIDsForPost(ctx, posts[i].ID)
+		if err != nil {
+			return nil, 0, fmt.Errorf("failed to fetch segment IDs for post %s: %w", posts[i].ID, err)
+		}
+		posts[i].SegmentIDs = segmentIDs
+	}
+
 	return posts, totalCount, nil
 }
 
 // getSegmentIDsForPost retrieves segment IDs associated with a post
 func (r *Repository) getSegmentIDsForPost(ctx context.Context, postID string) ([]string, error) {
+	q := r.getQueryable(ctx)
+
 	query := `
 		SELECT segment_id
 		FROM news_post_segments
 		WHERE post_id = $1
 	`
 
-	rows, err := r.db.QueryContext(ctx, query, postID)
+	rows, err := q.QueryContext(ctx, query, postID)
 	if err != nil {
 		return nil, err
 	}
@@ -193,6 +218,8 @@ func (r *Repository) getSegmentIDsForPost(ctx context.Context, postID string) ([
 // GetPostByID retrieves a single post by ID with aggregated statistics
 // Returns sql.ErrNoRows if the post is not found or doesn't belong to the company
 func (r *Repository) GetPostByID(ctx context.Context, postID string) (*GetPostResponse, error) {
+	q := r.getQueryable(ctx)
+
 	// Query for post with aggregated stats
 	// RLS will automatically filter by company_id set in the session
 	query := `
@@ -226,7 +253,7 @@ func (r *Repository) GetPostByID(ctx context.Context, postID string) (*GetPostRe
 		LEFT JOIN (
 			SELECT
 				post_id,
-				COALESCE(SUM(read_count), 0) as total_reads,
+				COUNT(*) as total_reads,
 				COUNT(DISTINCT user_id) as unique_readers
 			FROM news_read_receipts
 			GROUP BY post_id
@@ -237,7 +264,7 @@ func (r *Repository) GetPostByID(ctx context.Context, postID string) (*GetPostRe
 	var post Post
 	var stats PostStats
 
-	err := r.db.QueryRowContext(ctx, query, postID).Scan(
+	err := q.QueryRowContext(ctx, query, postID).Scan(
 		&post.ID,
 		&post.Title,
 		&post.Summary,
@@ -285,13 +312,15 @@ func ValidateUUID(s string) bool {
 // Uses INSERT ... ON CONFLICT DO NOTHING for simplicity (V1)
 // Returns nil on success, error on failure
 func (r *Repository) MarkPostAsRead(ctx context.Context, postID, userID, companyID string) error {
+	q := r.getQueryable(ctx)
+
 	query := `
 		INSERT INTO news_read_receipts (post_id, user_id, company_id, created_at)
 		VALUES ($1, $2, $3, now())
 		ON CONFLICT (company_id, post_id, user_id) DO NOTHING
 	`
 
-	_, err := r.db.ExecContext(ctx, query, postID, userID, companyID)
+	_, err := q.ExecContext(ctx, query, postID, userID, companyID)
 	if err != nil {
 		return fmt.Errorf("failed to mark post as read: %w", err)
 	}
@@ -301,6 +330,8 @@ func (r *Repository) MarkPostAsRead(ctx context.Context, postID, userID, company
 
 // GetComments retrieves all comments for a post, sorted by creation time
 func (r *Repository) GetComments(ctx context.Context, postID string) ([]Comment, error) {
+	q := r.getQueryable(ctx)
+
 	query := `
 		SELECT id, post_id, author_id, author_name, content, created_at
 		FROM news_comments
@@ -308,7 +339,7 @@ func (r *Repository) GetComments(ctx context.Context, postID string) ([]Comment,
 		ORDER BY created_at ASC
 	`
 
-	rows, err := r.db.QueryContext(ctx, query, postID)
+	rows, err := q.QueryContext(ctx, query, postID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query comments: %w", err)
 	}
@@ -340,9 +371,11 @@ func (r *Repository) GetComments(ctx context.Context, postID string) ([]Comment,
 
 // CreateComment creates a new comment on a post
 func (r *Repository) CreateComment(ctx context.Context, postID, authorID, authorName, content, companyID string) (*Comment, error) {
+	q := r.getQueryable(ctx)
+
 	// Verify that the post exists and belongs to the company (RLS will handle this)
 	var postExists bool
-	err := r.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM news_posts WHERE id = $1)", postID).Scan(&postExists)
+	err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM news_posts WHERE id = $1)", postID).Scan(&postExists)
 	if err != nil {
 		return nil, fmt.Errorf("failed to check post existence: %w", err)
 	}
@@ -357,7 +390,7 @@ func (r *Repository) CreateComment(ctx context.Context, postID, authorID, author
 	`
 
 	var comment Comment
-	err = r.db.QueryRowContext(ctx, query, postID, authorID, authorName, content, companyID).Scan(
+	err = q.QueryRowContext(ctx, query, postID, authorID, authorName, content, companyID).Scan(
 		&comment.ID,
 		&comment.PostID,
 		&comment.AuthorID,
@@ -375,12 +408,14 @@ func (r *Repository) CreateComment(ctx context.Context, postID, authorID, author
 // DeleteComment deletes a comment by ID
 // Returns sql.ErrNoRows if the comment doesn't exist or doesn't belong to the company
 func (r *Repository) DeleteComment(ctx context.Context, commentID string) error {
+	q := r.getQueryable(ctx)
+
 	query := `
 		DELETE FROM news_comments
 		WHERE id = $1
 	`
 
-	result, err := r.db.ExecContext(ctx, query, commentID)
+	result, err := q.ExecContext(ctx, query, commentID)
 	if err != nil {
 		return fmt.Errorf("failed to delete comment: %w", err)
 	}
@@ -400,9 +435,11 @@ func (r *Repository) DeleteComment(ctx context.Context, commentID string) error 
 // AddReaction adds a reaction to a post (idempotent via UNIQUE constraint)
 // If the user already has this reaction type on this post, it returns the existing reaction
 func (r *Repository) AddReaction(ctx context.Context, postID, userID, companyID string, reactionType ReactionType) (*Reaction, error) {
+	q := r.getQueryable(ctx)
+
 	// Verify that the post exists and belongs to the company (RLS will handle this)
 	var postExists bool
-	err := r.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM news_posts WHERE id = $1)", postID).Scan(&postExists)
+	err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM news_posts WHERE id = $1)", postID).Scan(&postExists)
 	if err != nil {
 		return nil, fmt.Errorf("failed to check post existence: %w", err)
 	}
@@ -420,7 +457,7 @@ func (r *Repository) AddReaction(ctx context.Context, postID, userID, companyID 
 	`
 
 	var reaction Reaction
-	err = r.db.QueryRowContext(ctx, query, postID, userID, companyID, string(reactionType)).Scan(
+	err = q.QueryRowContext(ctx, query, postID, userID, companyID, string(reactionType)).Scan(
 		&reaction.ID,
 		&reaction.PostID,
 		&reaction.UserID,
@@ -438,12 +475,14 @@ func (r *Repository) AddReaction(ctx context.Context, postID, userID, companyID 
 // This allows deleting without knowing the reaction ID
 // Returns sql.ErrNoRows if the reaction doesn't exist
 func (r *Repository) DeleteReaction(ctx context.Context, postID, userID string, reactionType ReactionType) error {
+	q := r.getQueryable(ctx)
+
 	query := `
 		DELETE FROM news_reactions
 		WHERE post_id = $1 AND user_id = $2 AND type = $3
 	`
 
-	result, err := r.db.ExecContext(ctx, query, postID, userID, string(reactionType))
+	result, err := q.ExecContext(ctx, query, postID, userID, string(reactionType))
 	if err != nil {
 		return fmt.Errorf("failed to delete reaction: %w", err)
 	}
@@ -463,12 +502,14 @@ func (r *Repository) DeleteReaction(ctx context.Context, postID, userID string, 
 // DeleteReactionByID deletes a reaction by its ID
 // Returns sql.ErrNoRows if the reaction doesn't exist or doesn't belong to the company
 func (r *Repository) DeleteReactionByID(ctx context.Context, reactionID string) error {
+	q := r.getQueryable(ctx)
+
 	query := `
 		DELETE FROM news_reactions
 		WHERE id = $1
 	`
 
-	result, err := r.db.ExecContext(ctx, query, reactionID)
+	result, err := q.ExecContext(ctx, query, reactionID)
 	if err != nil {
 		return fmt.Errorf("failed to delete reaction: %w", err)
 	}
@@ -488,14 +529,10 @@ func (r *Repository) DeleteReactionByID(ctx context.Context, reactionID string) 
 // CreatePost creates a new news post
 // RLS will automatically set company_id from session
 func (r *Repository) CreatePost(ctx context.Context, req CreatePostRequest, authorID, authorName, companyID string) (*Post, error) {
+	q := r.getQueryable(ctx)
+
 	// Generate UUID for new post
 	postID := uuid.New().String()
-
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to begin transaction: %w", err)
-	}
-	defer tx.Rollback()
 
 	// Insert post
 	query := `
@@ -509,7 +546,7 @@ func (r *Repository) CreatePost(ctx context.Context, req CreatePostRequest, auth
 	`
 
 	var post Post
-	err = tx.QueryRowContext(
+	err := q.QueryRowContext(
 		ctx, query,
 		postID, req.Title, req.Summary, req.Content, req.Category,
 		authorID, authorName, req.Priority, req.IsPinned, companyID,
@@ -529,15 +566,11 @@ func (r *Repository) CreatePost(ctx context.Context, req CreatePostRequest, auth
 			VALUES ($1, $2, $3)
 		`
 		for _, segmentID := range req.SegmentIDs {
-			_, err = tx.ExecContext(ctx, segmentQuery, postID, segmentID, companyID)
+			_, err = q.ExecContext(ctx, segmentQuery, postID, segmentID, companyID)
 			if err != nil {
 				return nil, fmt.Errorf("failed to insert segment association: %w", err)
 			}
 		}
-	}
-
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
 	post.SegmentIDs = req.SegmentIDs
@@ -558,21 +591,17 @@ type CreatePostRequest struct {
 // UpdatePost updates an existing post
 // Returns sql.ErrNoRows if post doesn't exist or doesn't belong to company
 func (r *Repository) UpdatePost(ctx context.Context, postID string, req UpdatePostRequest, companyID string) (*Post, error) {
+	q := r.getQueryable(ctx)
+
 	// Verify post exists and belongs to company
 	var exists bool
-	err := r.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM news_posts WHERE id = $1)", postID).Scan(&exists)
+	err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM news_posts WHERE id = $1)", postID).Scan(&exists)
 	if err != nil {
 		return nil, fmt.Errorf("failed to check post existence: %w", err)
 	}
 	if !exists {
 		return nil, sql.ErrNoRows
 	}
-
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to begin transaction: %w", err)
-	}
-	defer tx.Rollback()
 
 	// Build dynamic update query based on provided fields
 	updates := []string{}
@@ -625,7 +654,7 @@ func (r *Repository) UpdatePost(ctx context.Context, postID string, req UpdatePo
 	`, strings.Join(updates, ", "), argPos)
 
 	var post Post
-	err = tx.QueryRowContext(ctx, query, args...).Scan(
+	err = q.QueryRowContext(ctx, query, args...).Scan(
 		&post.ID, &post.Title, &post.Summary, &post.Content, &post.Category,
 		&post.AuthorID, &post.AuthorName, &post.CreatedAt, &post.UpdatedAt,
 		&post.Priority, &post.IsPinned,
@@ -637,7 +666,7 @@ func (r *Repository) UpdatePost(ctx context.Context, postID string, req UpdatePo
 	// Update segment associations if provided
 	if req.SegmentIDs != nil {
 		// Delete existing associations
-		_, err = tx.ExecContext(ctx, "DELETE FROM news_post_segments WHERE post_id = $1", postID)
+		_, err = q.ExecContext(ctx, "DELETE FROM news_post_segments WHERE post_id = $1", postID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to delete old segment associations: %w", err)
 		}
@@ -649,16 +678,12 @@ func (r *Repository) UpdatePost(ctx context.Context, postID string, req UpdatePo
 				VALUES ($1, $2, $3)
 			`
 			for _, segmentID := range req.SegmentIDs {
-				_, err = tx.ExecContext(ctx, segmentQuery, postID, segmentID, companyID)
+				_, err = q.ExecContext(ctx, segmentQuery, postID, segmentID, companyID)
 				if err != nil {
 					return nil, fmt.Errorf("failed to insert segment association: %w", err)
 				}
 			}
 		}
-	}
-
-	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
 	// Fetch segment IDs
@@ -685,13 +710,15 @@ type UpdatePostRequest struct {
 // DeletePost deletes a post and all associated data (comments, reactions, read receipts, segments)
 // Returns sql.ErrNoRows if post doesn't exist or doesn't belong to company
 func (r *Repository) DeletePost(ctx context.Context, postID string) error {
+	q := r.getQueryable(ctx)
+
 	// Note: Foreign key constraints with CASCADE will handle deletion of:
 	// - news_comments
 	// - news_reactions
 	// - news_read_receipts
 	// - news_post_segments
 
-	result, err := r.db.ExecContext(ctx, "DELETE FROM news_posts WHERE id = $1", postID)
+	result, err := q.ExecContext(ctx, "DELETE FROM news_posts WHERE id = $1", postID)
 	if err != nil {
 		return fmt.Errorf("failed to delete post: %w", err)
 	}

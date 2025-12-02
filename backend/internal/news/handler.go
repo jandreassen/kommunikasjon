@@ -623,7 +623,7 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	// Extract company ID from header (later from JWT)
 	companyID := r.Header.Get("X-Company-ID")
 	if companyID == "" {
-		respondWithError(w, http.StatusBadRequest, "MISSING_COMPANY_ID", "Company ID header is required", nil)
+		h.writeError(w, http.StatusBadRequest, "MISSING_COMPANY_ID", "Company ID header is required")
 		return
 	}
 
@@ -639,29 +639,29 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	// Parse request body
 	var req CreatePostRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondWithError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request body", nil)
+		h.writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request body")
 		return
 	}
 
 	// Validate required fields
 	if req.Title == "" {
-		respondWithError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Title is required", nil)
+		h.writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Title is required")
 		return
 	}
 	if req.Summary == "" {
-		respondWithError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Summary is required", nil)
+		h.writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Summary is required")
 		return
 	}
 	if req.Content == "" {
-		respondWithError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Content is required", nil)
+		h.writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Content is required")
 		return
 	}
 	if req.Category == "" {
-		respondWithError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Category is required", nil)
+		h.writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Category is required")
 		return
 	}
 	if len(req.SegmentIDs) == 0 {
-		respondWithError(w, http.StatusBadRequest, "VALIDATION_ERROR", "At least one segment is required", nil)
+		h.writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "At least one segment is required")
 		return
 	}
 
@@ -669,7 +669,7 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	post, err := h.repo.CreatePost(r.Context(), req, userID, userName, companyID)
 	if err != nil {
 		log.Printf("Error creating post: %v", err)
-		respondWithError(w, http.StatusInternalServerError, "CREATE_ERROR", "Failed to create post", nil)
+		h.writeError(w, http.StatusInternalServerError, "CREATE_ERROR", "Failed to create post")
 		return
 	}
 
@@ -694,35 +694,35 @@ func (h *Handler) UpdatePost(w http.ResponseWriter, r *http.Request) {
 	// Extract post ID from URL
 	postID := chi.URLParam(r, "id")
 	if postID == "" || !ValidateUUID(postID) {
-		respondWithError(w, http.StatusBadRequest, "INVALID_POST_ID", "Invalid post ID", nil)
+		h.writeError(w, http.StatusBadRequest, "INVALID_POST_ID", "Invalid post ID")
 		return
 	}
 
 	// Extract company ID from header
 	companyID := r.Header.Get("X-Company-ID")
 	if companyID == "" {
-		respondWithError(w, http.StatusBadRequest, "MISSING_COMPANY_ID", "Company ID header is required", nil)
+		h.writeError(w, http.StatusBadRequest, "MISSING_COMPANY_ID", "Company ID header is required")
 		return
 	}
 
 	// Parse request body
 	var req UpdatePostRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondWithError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request body", nil)
+		h.writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request body")
 		return
 	}
 
 	// Validate provided fields
 	if req.Title != nil && *req.Title == "" {
-		respondWithError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Title cannot be empty", nil)
+		h.writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Title cannot be empty")
 		return
 	}
 	if req.Summary != nil && *req.Summary == "" {
-		respondWithError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Summary cannot be empty", nil)
+		h.writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Summary cannot be empty")
 		return
 	}
 	if req.Content != nil && *req.Content == "" {
-		respondWithError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Content cannot be empty", nil)
+		h.writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Content cannot be empty")
 		return
 	}
 
@@ -730,11 +730,11 @@ func (h *Handler) UpdatePost(w http.ResponseWriter, r *http.Request) {
 	post, err := h.repo.UpdatePost(r.Context(), postID, req, companyID)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			respondWithError(w, http.StatusNotFound, "POST_NOT_FOUND", "Post not found", nil)
+			h.writeError(w, http.StatusNotFound, "POST_NOT_FOUND", "Post not found")
 			return
 		}
 		log.Printf("Error updating post: %v", err)
-		respondWithError(w, http.StatusInternalServerError, "UPDATE_ERROR", "Failed to update post", nil)
+		h.writeError(w, http.StatusInternalServerError, "UPDATE_ERROR", "Failed to update post")
 		return
 	}
 
@@ -759,14 +759,14 @@ func (h *Handler) DeletePost(w http.ResponseWriter, r *http.Request) {
 	// Extract post ID from URL
 	postID := chi.URLParam(r, "id")
 	if postID == "" || !ValidateUUID(postID) {
-		respondWithError(w, http.StatusBadRequest, "INVALID_POST_ID", "Invalid post ID", nil)
+		h.writeError(w, http.StatusBadRequest, "INVALID_POST_ID", "Invalid post ID")
 		return
 	}
 
 	// Extract company ID from header (for RLS context)
 	companyID := r.Header.Get("X-Company-ID")
 	if companyID == "" {
-		respondWithError(w, http.StatusBadRequest, "MISSING_COMPANY_ID", "Company ID header is required", nil)
+		h.writeError(w, http.StatusBadRequest, "MISSING_COMPANY_ID", "Company ID header is required")
 		return
 	}
 
@@ -774,11 +774,11 @@ func (h *Handler) DeletePost(w http.ResponseWriter, r *http.Request) {
 	err := h.repo.DeletePost(r.Context(), postID)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			respondWithError(w, http.StatusNotFound, "POST_NOT_FOUND", "Post not found", nil)
+			h.writeError(w, http.StatusNotFound, "POST_NOT_FOUND", "Post not found")
 			return
 		}
 		log.Printf("Error deleting post: %v", err)
-		respondWithError(w, http.StatusInternalServerError, "DELETE_ERROR", "Failed to delete post", nil)
+		h.writeError(w, http.StatusInternalServerError, "DELETE_ERROR", "Failed to delete post")
 		return
 	}
 

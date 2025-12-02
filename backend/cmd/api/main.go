@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/joho/godotenv"
 
 	"kommunikasjon/internal/database"
 	appMiddleware "kommunikasjon/internal/middleware"
@@ -14,6 +15,11 @@ import (
 )
 
 func main() {
+	// Load .env file
+	if err := godotenv.Load(); err != nil {
+		log.Println("No .env file found, using environment variables")
+	}
+
 	// Load database configuration
 	dbConfig := database.NewConfig()
 
@@ -34,6 +40,7 @@ func main() {
 	// Apply global middleware
 	r.Use(middleware.Logger)        // Log all requests
 	r.Use(middleware.Recoverer)     // Recover from panics
+	r.Use(corsMiddleware)           // Enable CORS for frontend
 	r.Use(appMiddleware.RLSMiddleware(db)) // Set RLS context per request
 
 	// Register routes
@@ -83,6 +90,25 @@ func setupRoutes(r *chi.Mux, newsHandler *news.Handler) {
 
 		// Segments endpoints
 		r.Get("/segments", notImplemented)             // List segments
+	})
+}
+
+// corsMiddleware adds CORS headers to allow frontend access
+func corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Allow frontend origin
+		w.Header().Set("Access-Control-Allow-Origin", "http://localhost:5173")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Company-ID, X-User-ID")
+		w.Header().Set("Access-Control-Max-Age", "86400") // 24 hours
+
+		// Handle preflight requests
+		if r.Method == "OPTIONS" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
+		next.ServeHTTP(w, r)
 	})
 }
 

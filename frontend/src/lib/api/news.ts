@@ -10,8 +10,9 @@ import { toggleReaction, type ReactionType } from '$lib/stores/reactionsStore';
 const API_BASE_URL = env.PUBLIC_API_BASE_URL || '';
 const USE_MOCK = !API_BASE_URL;
 
-// Dev/test company ID (matches backend seed data)
+// Dev/test company ID and user ID (matches backend seed data)
 const DEV_COMPANY_ID = '11111111-1111-1111-1111-111111111111';
+const DEV_USER_ID = '20000000-0000-0000-0000-000000000001'; // Test user UUID
 
 /**
  * API Error structure matching backend
@@ -124,7 +125,11 @@ export async function getPosts(fetchFn: typeof fetch = fetch): Promise<PostsResp
 				const data = await response.json();
 				// Backend returns posts with metadata already included
 				return {
-					posts: data.posts || data,
+					posts: (data.items || data.posts || data).map((post: any) => ({
+					...post,
+					commentCount: post.totalComments ?? post.commentCount ?? 0,
+					reactionCount: post.totalReactions ?? post.reactionCount ?? 0
+				})),
 					usingMockData: false
 				};
 			} else {
@@ -238,7 +243,7 @@ export async function togglePostReaction(postId: string, type: ReactionType): Pr
 					headers: {
 						'Content-Type': 'application/json',
 						'X-Company-ID': DEV_COMPANY_ID,
-						'X-User-ID': 'user-current' // TODO: Get from auth context
+						'X-User-ID': DEV_USER_ID
 					},
 					body: JSON.stringify({ type })
 				});
@@ -256,7 +261,7 @@ export async function togglePostReaction(postId: string, type: ReactionType): Pr
 					method: 'DELETE',
 					headers: {
 						'X-Company-ID': DEV_COMPANY_ID,
-						'X-User-ID': 'user-current' // TODO: Get from auth context
+						'X-User-ID': DEV_USER_ID
 					}
 				});
 

@@ -1,10 +1,11 @@
 <!-- src/lib/components/PostDetail.svelte -->
 <!-- Gjenbrukbar komponent for full visning av en post. Brukes både i modal og fullside-visning. -->
 <script lang="ts">
-	import { User, Calendar, MessageCircle, Eye, ThumbsUp, Heart, Smile, Pin } from 'lucide-svelte';
+	import { User, Calendar, MessageCircle, Eye, Heart, Pin } from 'lucide-svelte';
 	import type { Post, PostStats } from '$lib/types';
 	import { markPostAsRead, togglePostReaction } from '$lib/api/news';
 	import { reactionsStore, type ReactionType } from '$lib/stores/reactionsStore';
+	import ReactionBar from './ReactionBar.svelte';
 
 	interface Props {
 		post: Post;
@@ -21,13 +22,10 @@
 
 	// Check which reactions user has given (reactive)
 	const userReactions = $derived($reactionsStore[post.id] || []);
-	const hasLike = $derived(userReactions.includes('like'));
-	const hasLove = $derived(userReactions.includes('love'));
-	const hasSeen = $derived(userReactions.includes('seen'));
 
-	// Handle reaction toggle
-	function handleReaction(type: ReactionType) {
-		togglePostReaction(post.id, type);
+	// Handle reaction toggle (now async)
+	async function handleReaction(type: ReactionType) {
+		await togglePostReaction(post.id, type);
 	}
 
 	const formatDate = (dateString: string) => {
@@ -133,38 +131,7 @@
 	</div>
 
 	<!-- Reaksjonsknapper -->
-	<div class="flex flex-wrap gap-2 mt-6 not-prose">
-		<button
-			onclick={() => handleReaction('like')}
-			class="btn btn-sm gap-2 {hasLike ? 'btn-primary' : 'btn-outline hover:btn-primary'}"
-		>
-			<ThumbsUp size={16} class={hasLike ? 'fill-current' : ''} />
-			Liker
-		</button>
-		<button
-			onclick={() => handleReaction('love')}
-			class="btn btn-sm gap-2 {hasLove ? 'btn-error' : 'btn-outline hover:btn-error'}"
-		>
-			<Heart size={16} class={hasLove ? 'fill-current' : ''} />
-			Elsker
-		</button>
-		<button
-			onclick={() => handleReaction('seen')}
-			class="btn btn-sm gap-2 {hasSeen ? 'btn-success' : 'btn-outline hover:btn-success'}"
-		>
-			<Smile size={16} class={hasSeen ? 'fill-current' : ''} />
-			Sett
-		</button>
-	</div>
-
-	<!-- Kommentarseksjon (placeholder) -->
-	<div class="card bg-base-50 mt-8 not-prose">
-		<div class="card-body">
-			<h2 class="card-title text-xl flex items-center gap-2">
-				<MessageCircle size={20} />
-				Kommentarer ({stats.totalComments})
-			</h2>
-			<p class="text-base-content/60 text-sm">Kommentarfunksjonalitet kommer senere...</p>
-		</div>
+	<div class="mt-6 not-prose">
+		<ReactionBar postId={post.id} {userReactions} onToggle={handleReaction} />
 	</div>
 </article>
