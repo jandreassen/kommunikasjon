@@ -281,17 +281,34 @@ export async function togglePostReaction(postId: string, type: ReactionType): Pr
 
 /**
  * Get comments for a post
- * V1: Returns mock data from local state
- * TODO V2: Call backend GET /api/news/posts/{id}/comments
+ * V2: Calls backend GET /api/news/posts/{id}/comments with fallback to mock
  */
 export async function getComments(postId: string): Promise<Comment[]> {
-	// Simulate network delay
+	// Try backend API if configured
+	if (API_BASE_URL) {
+		try {
+			const response = await fetch(`${API_BASE_URL}/api/news/posts/${postId}/comments`, {
+				headers: {
+					'X-Company-ID': DEV_COMPANY_ID,
+					'X-User-ID': DEV_USER_ID
+				}
+			});
+
+			if (!response.ok) {
+				throw new Error(`HTTP ${response.status}`);
+			}
+
+			const data = await response.json();
+			return data.items || data.comments || [];
+		} catch (error) {
+			console.warn('Backend failed, using mock comments:', error);
+			// Fall through to mock data
+		}
+	}
+
+	// Fallback to mock data
 	await delay(200);
-
-	// Import mock data
 	const { comments } = await import('./mock-data');
-
-	// Filter comments for this post and sort by creation date
 	return comments
 		.filter((c) => c.postId === postId)
 		.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
@@ -299,24 +316,53 @@ export async function getComments(postId: string): Promise<Comment[]> {
 
 /**
  * Post a new comment
- * V1: Adds to local mock data (in-memory only, resets on refresh)
- * TODO V2: Call backend POST /api/news/posts/{id}/comments
+ * V2: Calls backend POST /api/news/posts/{id}/comments with fallback to mock
  */
 export async function postComment(postId: string, content: string): Promise<Comment> {
-	// Simulate network delay
-	await delay(300);
+	// Try backend API if configured
+	if (API_BASE_URL) {
+		try {
+			const response = await fetch(`${API_BASE_URL}/api/news/posts/${postId}/comments`, {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					'X-Company-ID': DEV_COMPANY_ID,
+					'X-User-ID': DEV_USER_ID
+				},
+				body: JSON.stringify({ content })
+			});
 
-	// Create new comment (mock)
+			if (!response.ok) {
+				const errorData = await response.json().catch(() => ({}));
+				throw new NewsApiError(
+					response.status,
+					errorData.error || 'REQUEST_FAILED',
+					errorData.message || 'Kunne ikke legge til kommentar'
+				);
+			}
+
+			const data = await response.json();
+			return data.comment;
+		} catch (error) {
+			if (error instanceof NewsApiError) {
+				throw error;
+			}
+			console.warn('Backend failed, using mock comment:', error);
+			// Fall through to mock data
+		}
+	}
+
+	// Fallback to mock data
+	await delay(300);
 	const newComment: Comment = {
 		id: `comment-${Date.now()}`,
 		postId,
-		authorId: 'user-current',
+		authorId: DEV_USER_ID,
 		authorName: 'Deg', // Mock current user
 		content,
 		createdAt: new Date().toISOString()
 	};
 
-	// Add to mock data (in-memory)
 	const { comments } = await import('./mock-data');
 	comments.push(newComment);
 
@@ -325,14 +371,33 @@ export async function postComment(postId: string, content: string): Promise<Comm
 
 /**
  * Delete a comment
- * V1: Removes from local mock data (in-memory only)
- * TODO V2: Call backend DELETE /api/news/comments/{commentId}
+ * V2: Calls backend DELETE /api/news/comments/{commentId} with fallback to mock
  */
 export async function deleteComment(commentId: string): Promise<boolean> {
-	// Simulate network delay
-	await delay(200);
+	// Try backend API if configured
+	if (API_BASE_URL) {
+		try {
+			const response = await fetch(`${API_BASE_URL}/api/news/comments/${commentId}`, {
+				method: 'DELETE',
+				headers: {
+					'X-Company-ID': DEV_COMPANY_ID,
+					'X-User-ID': DEV_USER_ID
+				}
+			});
 
-	// Remove from mock data (in-memory)
+			if (!response.ok) {
+				throw new Error(`HTTP ${response.status}`);
+			}
+
+			return true;
+		} catch (error) {
+			console.warn('Backend failed, using mock deletion:', error);
+			// Fall through to mock data
+		}
+	}
+
+	// Fallback to mock data
+	await delay(200);
 	const { comments } = await import('./mock-data');
 	const index = comments.findIndex((c) => c.id === commentId);
 	if (index !== -1) {

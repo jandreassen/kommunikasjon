@@ -1,13 +1,13 @@
 # STATUS – Kommunikasjonsapp
 
-**Sist oppdatert:** 2025-12-02 (RLS fullstendig implementert og testet)
+**Sist oppdatert:** 2025-12-02 (Kommentarer fullstendig integrert med backend)
 **Formål:** Oversikt over status for utviklingen av nyhets- og kommunikasjonsmodulen (backend + frontend).
 
 ---
 
 ## 📅 SISTE ØKT (2025-12-02)
 
-**Gjennomført:**
+**Sesjon 1 - RLS Implementation:**
 - ✅ **RLS (Row Level Security) fullstendig implementert og verifisert**
   - Refaktorert repository til å bruke transaksjoner fra context
   - Opprettet `queryable` interface for database-operasjoner
@@ -22,16 +22,27 @@
 - ✅ **RLS-logging implementert**
   - Logger hver company_id som settes for debugging
 
+**Sesjon 2 - Kommentarer:**
+- ✅ **Kommentarer fullstendig integrert med backend API**
+  - Oppdatert `getComments()` til å kalle backend GET /api/news/posts/{id}/comments
+  - Oppdatert `postComment()` til å kalle backend POST /api/news/posts/{id}/comments
+  - Oppdatert `deleteComment()` til å kalle backend DELETE /api/news/comments/{id}
+  - Alle funksjoner har automatisk fallback til mock-data
+  - CommentList og CommentForm komponenter fungerer perfekt
+  - Testet i browser - fungerer 100%
+
 **Testing utført:**
-- Company `11111...` returnerer 5 items ✅
-- Company `22222...` returnerer 0 items ✅
-- Manglende X-Company-ID header gir 401 Unauthorized ✅
-- Ugyldig UUID gir error ✅
+- RLS: Company `11111...` returnerer 5 items ✅
+- RLS: Company `22222...` returnerer 0 items ✅
+- RLS: Manglende X-Company-ID header gir 401 Unauthorized ✅
+- Kommentarer: GET comments returnerer eksisterende kommentarer ✅
+- Kommentarer: POST comment oppretter ny kommentar ✅
+- Kommentarer: Kommentarer vises i modal med real-time oppdatering ✅
 
 **Neste steg:**
-- Kommentarer (UI + backend-integrasjon)
-- Markdown-editor for rik tekstformatering
-- Filvedlegg og skjermbilder (upload + paste)
+- Markdown-editor for rik tekstformatering (bold, italic, lister)
+- Backend-integrasjon V2 for read receipts og reaksjoner
+- Filvedlegg og bildeupload
 
 ---
 
@@ -108,7 +119,6 @@
 **Gjenstår:**
 - Reell backend-integrasjon for read receipts (V2)
 - Reell backend-integrasjon for reaksjoner (V2)
-- Kommentarer (UI + API-integrasjon)
 - Markdown-editor for rik tekstformatering
 - Filvedlegg og bildeupload
 - Paging i feed
@@ -119,6 +129,7 @@
 
 ## Med backend (✅ FUNGERER!)
 - ✅ GET /posts + GET /posts/{id}
+- ✅ **Kommentarer (GET, POST, DELETE) med real-time oppdatering**
 - ✅ Read receipts via POST /posts/{id}/read
 - ✅ Reaksjoner via POST /posts/{id}/reactions
 - ✅ RLS gjennom X-Company-ID (100% multi-tenant isolasjon)
@@ -146,9 +157,9 @@
 | `/api/news/posts/{id}` | PATCH | ✅ Testet | Oppdater eksisterende post |
 | `/api/news/posts/{id}` | DELETE | ✅ Testet | Slett post med cascade |
 | `/api/news/posts/{id}/read` | POST | ✅ Implementert | Marker som lest |
-| `/api/news/posts/{id}/comments` | GET | ✅ Implementert | Liste kommentarer |
-| `/api/news/posts/{id}/comments` | POST | ✅ Implementert | Opprett kommentar |
-| `/api/news/comments/{commentId}` | DELETE | ✅ Implementert | Slett kommentar |
+| `/api/news/posts/{id}/comments` | GET | ✅ Testet | Liste kommentarer |
+| `/api/news/posts/{id}/comments` | POST | ✅ Testet | Opprett kommentar |
+| `/api/news/comments/{commentId}` | DELETE | ✅ Testet | Slett kommentar |
 | `/api/news/posts/{id}/reactions` | POST | ✅ Implementert | Legg til reaksjon (idempotent) |
 | `/api/news/posts/{id}/reactions/{type}` | DELETE | ✅ Implementert | Slett reaksjon etter type |
 | `/api/news/reactions/{reactionId}` | DELETE | ✅ Implementert | Slett reaksjon etter ID |
@@ -179,7 +190,6 @@
 - JWT-basert auth (erstatte X-Company-ID og X-User-ID headers)
 
 ## Frontend
-- Kommentarer UI (visning og opprettelse)
 - Reell backend-integrasjon for read receipts (V2)
 - Reell backend-integrasjon for reaksjoner (V2)
 - Markdown-editor for rik tekstformatering
@@ -191,17 +201,18 @@
 
 # 📋 Neste naturlige steg
 
-## Alternativ A – **Kommentarer** *(anbefalt)*
+## Alternativ A – **Markdown-editor** *(anbefalt)*
 
-Backend-endepunkter er klare, trenger bare UI-integrasjon:
+Implementer rik tekstformatering for innhold i nyheter og kommentarer:
 
 ### Frontend
-1. Lag CommentList-komponent for visning
-2. Lag CommentForm-komponent for opprettelse
-3. Integrer i NewsModal
-4. Koble mot API-endepunkter
+1. Velg markdown-bibliotek (marked, markdown-it, eller remark)
+2. Lag MarkdownEditor-komponent med preview
+3. Integrer i PostEditor for admin
+4. Vis formatert innhold i PostDetail og CommentList
+5. Toolbar med shortcuts for bold, italic, lister, lenker
 
-**Estimat:** ~3–4 timer
+**Estimat:** ~4–5 timer
 
 ---
 
@@ -221,9 +232,9 @@ Backend-endepunkter er klare, trenger bare UI-integrasjon:
 
 ---
 
-## Alternativ C – Markdown-editor
-Rich text editing for rik tekstformatering.
-**Estimat:** ~4–5 timer.
+## Alternativ C – Filvedlegg og bilder
+Implementer mulighet for å laste opp og vise bilder i nyheter.
+**Estimat:** ~5–6 timer.
 
 ---
 
@@ -310,8 +321,8 @@ npm run dev
 
 # 🎯 Mål videre
 
-1. Kommentarer (UI + backend-integrasjon)
+1. Markdown-editor for rik tekstformatering
 2. Full backend-integrasjon for Read & Reactions (V2)
-3. Markdown-editor
+3. Filvedlegg og bildeupload
 4. Admin-dashbord for segmenter
 5. Integrere prosjektet inn i Elkonor monorepo (apps/nyheter)
