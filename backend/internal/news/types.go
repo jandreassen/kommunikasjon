@@ -15,18 +15,20 @@ const (
 
 // Post represents a news post
 type Post struct {
-	ID         string       `json:"id" db:"id"`
-	Title      string       `json:"title" db:"title"`
-	Summary    string       `json:"summary" db:"summary"`
-	Content    string       `json:"content" db:"content"`
-	Category   string       `json:"category" db:"category"`
-	AuthorID   string       `json:"authorId" db:"author_id"`
-	AuthorName *string      `json:"authorName,omitempty" db:"author_name"`
-	CreatedAt  time.Time    `json:"createdAt" db:"created_at"`
-	UpdatedAt  time.Time    `json:"updatedAt" db:"updated_at"`
-	Priority   PostPriority `json:"priority" db:"priority"`
-	SegmentIDs []string     `json:"segmentIds" db:"-"`
-	IsPinned   bool         `json:"isPinned" db:"is_pinned"`
+	ID              string       `json:"id" db:"id"`
+	Title           string       `json:"title" db:"title"`
+	Summary         string       `json:"summary" db:"summary"`
+	Content         string       `json:"content" db:"content"`
+	ContentMarkdown *string      `json:"contentMarkdown,omitempty" db:"content_markdown"`
+	ContentHTML     *string      `json:"contentHtml,omitempty" db:"content_html"`
+	Category        string       `json:"category" db:"category"`
+	AuthorID        string       `json:"authorId" db:"author_id"`
+	AuthorName      *string      `json:"authorName,omitempty" db:"author_name"`
+	CreatedAt       time.Time    `json:"createdAt" db:"created_at"`
+	UpdatedAt       time.Time    `json:"updatedAt" db:"updated_at"`
+	Priority        PostPriority `json:"priority" db:"priority"`
+	SegmentIDs      []string     `json:"segmentIds" db:"-"`
+	IsPinned        bool         `json:"isPinned" db:"is_pinned"`
 }
 
 // PostListItem extends Post with metadata for list views

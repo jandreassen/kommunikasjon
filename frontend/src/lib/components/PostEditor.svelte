@@ -1,8 +1,10 @@
 <!-- src/lib/components/PostEditor.svelte -->
 <!-- Editor for creating and updating news posts (admin) -->
 <script lang="ts">
-	import { Save, X, AlertCircle } from 'lucide-svelte';
+	import { Save, X, AlertCircle, Eye } from 'lucide-svelte';
 	import type { Post, PostPriority } from '$lib/types';
+	import MarkdownEditor from './MarkdownEditor.svelte';
+	import MarkdownPreview from './MarkdownPreview.svelte';
 
 	interface Props {
 		post?: Post; // If editing existing post
@@ -32,6 +34,9 @@
 	let segmentIds = $state<string[]>(post?.segmentIds || []);
 	let isPinned = $state(post?.isPinned || false);
 
+	// Editor mode toggle
+	let showPreview = $state(false);
+
 	// Validation state
 	let errors = $state<Record<string, string>>({});
 	let touched = $state<Record<string, boolean>>({});
@@ -55,8 +60,53 @@
 		{ id: 'prosjektledere', name: 'Prosjektledere' }
 	];
 
-	// Validate form
+	// Validate form (only validates touched fields during typing)
 	function validate() {
+		const newErrors: Record<string, string> = {};
+
+		// Only validate touched fields
+		if (touched.title) {
+			if (!title.trim()) {
+				newErrors.title = 'Tittel er påkrevd';
+			} else if (title.length < MIN_TITLE_LENGTH) {
+				newErrors.title = `Tittel må være minst ${MIN_TITLE_LENGTH} tegn`;
+			} else if (title.length > MAX_TITLE_LENGTH) {
+				newErrors.title = `Tittel kan ikke være mer enn ${MAX_TITLE_LENGTH} tegn`;
+			}
+		}
+
+		if (touched.summary) {
+			if (!summary.trim()) {
+				newErrors.summary = 'Sammendrag er påkrevd';
+			} else if (summary.length < MIN_SUMMARY_LENGTH) {
+				newErrors.summary = `Sammendrag må være minst ${MIN_SUMMARY_LENGTH} tegn`;
+			} else if (summary.length > MAX_SUMMARY_LENGTH) {
+				newErrors.summary = `Sammendrag kan ikke være mer enn ${MAX_SUMMARY_LENGTH} tegn`;
+			}
+		}
+
+		if (touched.content) {
+			if (!content.trim()) {
+				newErrors.content = 'Innhold er påkrevd';
+			} else if (content.length < MIN_CONTENT_LENGTH) {
+				newErrors.content = `Innhold må være minst ${MIN_CONTENT_LENGTH} tegn`;
+			} else if (content.length > MAX_CONTENT_LENGTH) {
+				newErrors.content = `Innhold kan ikke være mer enn ${MAX_CONTENT_LENGTH} tegn`;
+			}
+		}
+
+		if (touched.segments) {
+			if (segmentIds.length === 0) {
+				newErrors.segments = 'Du må velge minst én målgruppe';
+			}
+		}
+
+		errors = newErrors;
+		return Object.keys(newErrors).length === 0;
+	}
+
+	// Validate all fields (used on submit)
+	function validateAll() {
 		const newErrors: Record<string, string> = {};
 
 		if (!title.trim()) {
@@ -119,7 +169,7 @@
 			segments: true
 		};
 
-		if (!validate()) {
+		if (!validateAll()) {
 			return;
 		}
 
@@ -215,24 +265,48 @@
 					{/if}
 				</div>
 
-				<!-- Content -->
+				<!-- Content (Markdown Editor) -->
 				<div class="form-control">
-					<label class="label" for="content">
+					<div class="label">
 						<span class="label-text font-semibold">Innhold *</span>
-						<span class="label-text-alt text-xs">
-							{content.length}/{MAX_CONTENT_LENGTH}
-						</span>
-					</label>
-					<textarea
-						id="content"
-						bind:value={content}
-						onblur={() => handleBlur('content')}
-						placeholder="Skriv det fulle innholdet her..."
-						class="textarea textarea-bordered h-64 w-full bg-base-200"
-						class:textarea-error={touched.content && errors.content}
-						disabled={saving}
-						maxlength={MAX_CONTENT_LENGTH}
-					></textarea>
+						<div class="flex items-center gap-2">
+							<span class="label-text-alt text-xs">
+								{content.length}/{MAX_CONTENT_LENGTH}
+							</span>
+							<button
+								type="button"
+								onclick={() => showPreview = !showPreview}
+								class="btn btn-xs btn-ghost gap-1"
+								disabled={saving}
+							>
+								<Eye size={14} />
+								{showPreview ? 'Rediger' : 'Forhåndsvis'}
+							</button>
+						</div>
+					</div>
+
+					{#if showPreview}
+						<!-- Preview Mode -->
+						<div class="border border-base-300 rounded-lg p-4 bg-base-200 min-h-[400px]">
+							{#if content.trim()}
+								<MarkdownPreview markdown={content} />
+							{:else}
+								<p class="text-base-content/40 text-sm">Ingen innhold å forhåndsvise</p>
+							{/if}
+						</div>
+					{:else}
+						<!-- Editor Mode -->
+						<MarkdownEditor
+							bind:value={content}
+							placeholder="Skriv det fulle innholdet her med Markdown..."
+							onchange={(markdown) => {
+								content = markdown;
+								touched.content = true;
+								validate();
+							}}
+						/>
+					{/if}
+
 					{#if touched.content && errors.content}
 						<label class="label">
 							<span class="label-text-alt text-error flex items-center gap-1">
@@ -341,7 +415,7 @@
 				<button
 					type="submit"
 					class="btn btn-primary gap-2"
-					disabled={saving || (Object.keys(touched).length > 0 && !isValid)}
+					disabled={saving}
 				>
 					{#if saving}
 						<span class="loading loading-spinner loading-sm"></span>

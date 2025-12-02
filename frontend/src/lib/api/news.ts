@@ -414,30 +414,49 @@ export async function deleteComment(commentId: string): Promise<boolean> {
  * TODO V2: Call backend POST /api/news/posts
  */
 export async function createPost(data: CreatePostRequest): Promise<Post> {
-	// Simulate network delay
-	await delay(400);
+	const url = `${API_BASE_URL}/api/news/posts`;
 
-	// Create new post (mock)
-	const newPost: Post = {
-		id: `post-${Date.now()}`,
-		title: data.title,
-		summary: data.summary,
-		content: data.content,
-		category: data.category,
-		priority: data.priority,
-		segmentIds: data.segmentIds,
-		isPinned: data.isPinned || false,
-		authorId: 'user-admin',
-		authorName: 'Admin Bruker', // Mock current admin user
-		createdAt: new Date().toISOString(),
-		updatedAt: new Date().toISOString()
-	};
+	console.log('[createPost] Sending POST to:', url);
+	console.log('[createPost] Payload:', {
+		...data,
+		contentMarkdown: data.content
+	});
 
-	// Add to mock data (in-memory)
-	const { posts } = await import('./mock-data');
-	posts.unshift(newPost); // Add to beginning
+	try {
+		const response = await fetch(url, {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				'X-Company-ID': DEV_COMPANY_ID,
+				'X-User-ID': DEV_USER_ID
+			},
+			body: JSON.stringify({
+				...data,
+				contentMarkdown: data.content // Map content to contentMarkdown for backend
+			})
+		});
 
-	return newPost;
+		console.log('[createPost] Response status:', response.status);
+
+		if (!response.ok) {
+			const errorText = await response.text();
+			console.error('[createPost] Error response:', errorText);
+
+			try {
+				const error: ApiError = JSON.parse(errorText);
+				throw new NewsApiError(response.status, error.error, error.message, error.details);
+			} catch {
+				throw new NewsApiError(response.status, 'UNKNOWN_ERROR', errorText || 'Failed to create post');
+			}
+		}
+
+		const result = await response.json();
+		console.log('[createPost] Success:', result);
+		return result.post;
+	} catch (err) {
+		console.error('[createPost] Exception:', err);
+		throw err;
+	}
 }
 
 export interface CreatePostRequest {
