@@ -20,8 +20,8 @@
 		markPostAsRead(post.id);
 	});
 
-	// Check which reactions user has given (reactive)
-	const userReactions = $derived($reactionsStore[post.id] || []);
+	// Disable stores temporarily - will be added back later
+	const userReactions: any[] = [];
 
 	// Handle reaction toggle (now async)
 	async function handleReaction(type: ReactionType) {

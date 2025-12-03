@@ -40,31 +40,8 @@ function persistState(state: ReactionsState): void {
 	}
 }
 
-// Create writable store
-const { subscribe, update } = writable<ReactionsState>(loadInitialState());
-
-/**
- * Check if user has reacted with a specific type on a post
- */
-export function hasReaction(postId: string, type: ReactionType): boolean {
-	let state: ReactionsState = {};
-	subscribe((value) => {
-		state = value;
-	})();
-	const reactions = state[postId] || [];
-	return reactions.includes(type);
-}
-
-/**
- * Get all reactions user has given to a post
- */
-export function getUserReactions(postId: string): ReactionType[] {
-	let state: ReactionsState = {};
-	subscribe((value) => {
-		state = value;
-	})();
-	return state[postId] || [];
-}
+// Create writable store and export it directly for reactive $reactionsStore access
+export const reactionsStore = writable<ReactionsState>(loadInitialState());
 
 /**
  * Toggle a reaction (add if not present, remove if present)
@@ -73,7 +50,7 @@ export function getUserReactions(postId: string): ReactionType[] {
 export function toggleReaction(postId: string, type: ReactionType): boolean {
 	let wasAdded = false;
 
-	update((state) => {
+	reactionsStore.update((state) => {
 		const newState = { ...state };
 		const reactions = newState[postId] || [];
 
@@ -98,19 +75,10 @@ export function toggleReaction(postId: string, type: ReactionType): boolean {
  * Clear all reactions (for debugging/reset)
  */
 export function clearAllReactions(): void {
-	update(() => {
+	reactionsStore.update(() => {
 		if (browser) {
 			localStorage.removeItem(STORAGE_KEY);
 		}
 		return {};
 	});
 }
-
-// Export store for reactive access
-export const reactionsStore = {
-	subscribe,
-	hasReaction,
-	getUserReactions,
-	toggleReaction,
-	clearAllReactions
-};

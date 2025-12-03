@@ -26,26 +26,15 @@ function loadInitialState(): ReadState {
 	return {};
 }
 
-// Create writable store
-const { subscribe, update } = writable<ReadState>(loadInitialState());
-
-/**
- * Check if a post has been read
- */
-export function hasRead(postId: string): boolean {
-	let state: ReadState = {};
-	subscribe((value) => {
-		state = value;
-	})();
-	return state[postId] === true;
-}
+// Create writable store and export it directly for reactive $readStore access
+export const readStore = writable<ReadState>(loadInitialState());
 
 /**
  * Mark a post as read
  * Updates state and persists to localStorage
  */
 export function markAsRead(postId: string): void {
-	update((state) => {
+	readStore.update((state) => {
 		const newState = { ...state, [postId]: true };
 
 		// Persist to localStorage (browser only)
@@ -65,13 +54,10 @@ export function markAsRead(postId: string): void {
  * Clear all read state (for debugging/reset)
  */
 export function clearAll(): void {
-	update(() => {
+	readStore.update(() => {
 		if (browser) {
 			localStorage.removeItem(STORAGE_KEY);
 		}
 		return {};
 	});
 }
-
-// Export store for reactive access
-export const readStore = { subscribe, hasRead, markAsRead, clearAll };

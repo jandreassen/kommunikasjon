@@ -124,16 +124,6 @@
 		editor?.destroy();
 	});
 
-	// Update editor content when value changes externally (e.g., switching from preview)
-	$effect(() => {
-		if (editor && value !== undefined) {
-			const currentContent = htmlToMarkdown(editor.getHTML());
-			if (currentContent !== value) {
-				editor.commands.setContent(markdownToHTML(value || ''));
-			}
-		}
-	});
-
 	// Toolbar actions
 	function toggleBold() {
 		editor?.chain().focus().toggleBold().run();

@@ -52,12 +52,13 @@
 	// Available categories (later from backend/config)
 	const categories = ['GENERELT', 'HMS', 'IT', 'FAG', 'DRIFT', 'PERSONAL', 'ØKONOMI'];
 
-	// Available segments (mock - later from API)
+	// Available segments (real UUIDs from database)
+	// TODO: Fetch dynamically from backend GET /api/news/segments
 	const availableSegments = [
-		{ id: 'all', name: 'Alle' },
-		{ id: 'montører', name: 'Montører' },
-		{ id: 'ledere', name: 'Ledere' },
-		{ id: 'prosjektledere', name: 'Prosjektledere' }
+		{ id: '00000000-0000-0000-0000-000000000001', name: 'Alle brukere' },
+		{ id: '00000000-0000-0000-0000-000000000002', name: 'Alle i Elkonor-kjeden' },
+		{ id: '00000000-0000-0000-0000-000000000003', name: 'Alle montører' },
+		{ id: '00000000-0000-0000-0000-000000000004', name: 'Alle prosjektledere' }
 	];
 
 	// Validate form (only validates touched fields during typing)

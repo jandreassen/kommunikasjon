@@ -3,8 +3,9 @@
 <script lang="ts">
   import type { Post } from '$lib/types/post';
   import { MessageCircle, Heart, Pin, User, Calendar, Circle, MoreVertical, Edit, Trash2 } from 'lucide-svelte';
-  import { readStore } from '$lib/stores/readStore';
-  import { reactionsStore } from '$lib/stores/reactionsStore';
+  // TEMPORARY: Stores disabled to debug hydration issue
+  // import { readStore } from '$lib/stores/readStore';
+  // import { reactionsStore } from '$lib/stores/reactionsStore';
 
   interface Props {
     post: Post;
@@ -46,16 +47,11 @@
     }
   }
 
-  // Check if this post has been read (reactive)
-  // Subscribe to the store and derive hasRead state
-  const hasRead = $derived($readStore[post.id] === true);
-
-  // Get user's reactions for this post
-  const userReactions = $derived($reactionsStore[post.id] || []);
-  const userReactionCount = $derived(userReactions.length);
-
-  // Total reactions: base reactionCount + user's reactions
-  const totalReactions = $derived(reactionCount + userReactionCount);
+  // Disable stores temporarily - they will be added back later after fixing hydration
+  const hasRead = false;
+  const userReactions: any[] = [];
+  const userReactionCount = 0;
+  const totalReactions = reactionCount;
 
   const priorityLabel: Record<Post['priority'], string> = {
     normal: 'Normal',
