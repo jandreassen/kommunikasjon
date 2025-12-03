@@ -103,6 +103,8 @@ func (r *Repository) GetPosts(ctx context.Context, filters PostFilters) ([]PostL
 			p.title,
 			p.summary,
 			p.content,
+			p.content_markdown,
+			p.content_html,
 			p.category,
 			p.author_id,
 			p.author_name,
@@ -150,6 +152,8 @@ func (r *Repository) GetPosts(ctx context.Context, filters PostFilters) ([]PostL
 			&item.Title,
 			&item.Summary,
 			&item.Content,
+			&item.ContentMarkdown,
+			&item.ContentHTML,
 			&item.Category,
 			&item.AuthorID,
 			&item.AuthorName,
@@ -228,6 +232,8 @@ func (r *Repository) GetPostByID(ctx context.Context, postID string) (*GetPostRe
 			p.title,
 			p.summary,
 			p.content,
+			p.content_markdown,
+			p.content_html,
 			p.category,
 			p.author_id,
 			p.author_name,
@@ -269,6 +275,8 @@ func (r *Repository) GetPostByID(ctx context.Context, postID string) (*GetPostRe
 		&post.Title,
 		&post.Summary,
 		&post.Content,
+		&post.ContentMarkdown,
+		&post.ContentHTML,
 		&post.Category,
 		&post.AuthorID,
 		&post.AuthorName,
@@ -534,26 +542,41 @@ func (r *Repository) CreatePost(ctx context.Context, req CreatePostRequest, auth
 	// Generate UUID for new post
 	postID := uuid.New().String()
 
+	// Determine which content to use and render HTML if markdown provided
+	var contentMarkdown, contentHTML *string
+	content := req.Content
+
+	if req.ContentMarkdown != nil && *req.ContentMarkdown != "" {
+		// Use markdown as source
+		contentMarkdown = req.ContentMarkdown
+		html := RenderMarkdownToHTML(*req.ContentMarkdown)
+		contentHTML = &html
+		content = html // For backward compatibility with content field
+	}
+
 	// Insert post
 	query := `
 		INSERT INTO news_posts (
-			id, title, summary, content, category, author_id, author_name,
+			id, title, summary, content, content_markdown, content_html,
+			category, author_id, author_name,
 			priority, is_pinned, company_id, created_at, updated_at
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now(), now())
-		RETURNING id, title, summary, content, category, author_id, author_name,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
+		RETURNING id, title, summary, content, content_markdown, content_html,
+		          category, author_id, author_name,
 		          created_at, updated_at, priority, is_pinned
 	`
 
 	var post Post
 	err := q.QueryRowContext(
 		ctx, query,
-		postID, req.Title, req.Summary, req.Content, req.Category,
-		authorID, authorName, req.Priority, req.IsPinned, companyID,
+		postID, req.Title, req.Summary, content, contentMarkdown, contentHTML,
+		req.Category, authorID, authorName, req.Priority, req.IsPinned, companyID,
 	).Scan(
-		&post.ID, &post.Title, &post.Summary, &post.Content, &post.Category,
-		&post.AuthorID, &post.AuthorName, &post.CreatedAt, &post.UpdatedAt,
-		&post.Priority, &post.IsPinned,
+		&post.ID, &post.Title, &post.Summary, &post.Content,
+		&post.ContentMarkdown, &post.ContentHTML,
+		&post.Category, &post.AuthorID, &post.AuthorName,
+		&post.CreatedAt, &post.UpdatedAt, &post.Priority, &post.IsPinned,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to insert post: %w", err)
@@ -579,13 +602,14 @@ func (r *Repository) CreatePost(ctx context.Context, req CreatePostRequest, auth
 
 // CreatePostRequest represents the data needed to create a post
 type CreatePostRequest struct {
-	Title      string       `json:"title"`
-	Summary    string       `json:"summary"`
-	Content    string       `json:"content"`
-	Category   string       `json:"category"`
-	Priority   PostPriority `json:"priority"`
-	SegmentIDs []string     `json:"segmentIds"`
-	IsPinned   bool         `json:"isPinned"`
+	Title           string       `json:"title"`
+	Summary         string       `json:"summary"`
+	Content         string       `json:"content"`
+	ContentMarkdown *string      `json:"contentMarkdown,omitempty"`
+	Category        string       `json:"category"`
+	Priority        PostPriority `json:"priority"`
+	SegmentIDs      []string     `json:"segmentIds"`
+	IsPinned        bool         `json:"isPinned"`
 }
 
 // UpdatePost updates an existing post
@@ -618,11 +642,31 @@ func (r *Repository) UpdatePost(ctx context.Context, postID string, req UpdatePo
 		args = append(args, *req.Summary)
 		argPos++
 	}
-	if req.Content != nil {
+
+	// Handle markdown content update
+	if req.ContentMarkdown != nil {
+		// Client sent markdown - render to HTML
+		html := RenderMarkdownToHTML(*req.ContentMarkdown)
+
+		updates = append(updates, fmt.Sprintf("content_markdown = $%d", argPos))
+		args = append(args, *req.ContentMarkdown)
+		argPos++
+
+		updates = append(updates, fmt.Sprintf("content_html = $%d", argPos))
+		args = append(args, html)
+		argPos++
+
+		// Update legacy content field with HTML
+		updates = append(updates, fmt.Sprintf("content = $%d", argPos))
+		args = append(args, html)
+		argPos++
+	} else if req.Content != nil {
+		// Fallback for legacy content field only
 		updates = append(updates, fmt.Sprintf("content = $%d", argPos))
 		args = append(args, *req.Content)
 		argPos++
 	}
+
 	if req.Category != nil {
 		updates = append(updates, fmt.Sprintf("category = $%d", argPos))
 		args = append(args, *req.Category)
@@ -649,15 +693,17 @@ func (r *Repository) UpdatePost(ctx context.Context, postID string, req UpdatePo
 		UPDATE news_posts
 		SET %s
 		WHERE id = $%d
-		RETURNING id, title, summary, content, category, author_id, author_name,
+		RETURNING id, title, summary, content, content_markdown, content_html,
+		          category, author_id, author_name,
 		          created_at, updated_at, priority, is_pinned
 	`, strings.Join(updates, ", "), argPos)
 
 	var post Post
 	err = q.QueryRowContext(ctx, query, args...).Scan(
-		&post.ID, &post.Title, &post.Summary, &post.Content, &post.Category,
-		&post.AuthorID, &post.AuthorName, &post.CreatedAt, &post.UpdatedAt,
-		&post.Priority, &post.IsPinned,
+		&post.ID, &post.Title, &post.Summary, &post.Content,
+		&post.ContentMarkdown, &post.ContentHTML,
+		&post.Category, &post.AuthorID, &post.AuthorName,
+		&post.CreatedAt, &post.UpdatedAt, &post.Priority, &post.IsPinned,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update post: %w", err)
@@ -698,13 +744,14 @@ func (r *Repository) UpdatePost(ctx context.Context, postID string, req UpdatePo
 
 // UpdatePostRequest represents the fields that can be updated (all optional)
 type UpdatePostRequest struct {
-	Title      *string       `json:"title,omitempty"`
-	Summary    *string       `json:"summary,omitempty"`
-	Content    *string       `json:"content,omitempty"`
-	Category   *string       `json:"category,omitempty"`
-	Priority   *PostPriority `json:"priority,omitempty"`
-	SegmentIDs []string      `json:"segmentIds,omitempty"`
-	IsPinned   *bool         `json:"isPinned,omitempty"`
+	Title           *string       `json:"title,omitempty"`
+	Summary         *string       `json:"summary,omitempty"`
+	Content         *string       `json:"content,omitempty"`
+	ContentMarkdown *string       `json:"contentMarkdown,omitempty"`
+	Category        *string       `json:"category,omitempty"`
+	Priority        *PostPriority `json:"priority,omitempty"`
+	SegmentIDs      []string      `json:"segmentIds,omitempty"`
+	IsPinned        *bool         `json:"isPinned,omitempty"`
 }
 
 // DeletePost deletes a post and all associated data (comments, reactions, read receipts, segments)

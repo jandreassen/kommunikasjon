@@ -47,16 +47,62 @@
 	// Available categories (later from backend/config)
 	const categories = ['GENERELT', 'HMS', 'IT', 'FAG', 'DRIFT', 'PERSONAL', 'ØKONOMI'];
 
-	// Available segments (mock - later from API)
+	// Available segments (real UUIDs from database)
+	// TODO: Fetch dynamically from backend GET /api/news/segments
 	const availableSegments = [
-		{ id: 'all', name: 'Alle' },
-		{ id: 'montører', name: 'Montører' },
-		{ id: 'ledere', name: 'Ledere' },
-		{ id: 'prosjektledere', name: 'Prosjektledere' }
+		{ id: '00000000-0000-0000-0000-000000000001', name: 'Alle brukere' },
+		{ id: '00000000-0000-0000-0000-000000000002', name: 'Alle i Elkonor-kjeden' },
+		{ id: '00000000-0000-0000-0000-000000000003', name: 'Alle montører' },
+		{ id: '00000000-0000-0000-0000-000000000004', name: 'Alle prosjektledere' }
 	];
 
-	// Validate form
+	// Validate form (only validates touched fields during typing)
 	function validate() {
+		const newErrors: Record<string, string> = {};
+
+		// Only validate touched fields
+		if (touched.title) {
+			if (!title.trim()) {
+				newErrors.title = 'Tittel er påkrevd';
+			} else if (title.length < MIN_TITLE_LENGTH) {
+				newErrors.title = `Tittel må være minst ${MIN_TITLE_LENGTH} tegn`;
+			} else if (title.length > MAX_TITLE_LENGTH) {
+				newErrors.title = `Tittel kan ikke være mer enn ${MAX_TITLE_LENGTH} tegn`;
+			}
+		}
+
+		if (touched.summary) {
+			if (!summary.trim()) {
+				newErrors.summary = 'Sammendrag er påkrevd';
+			} else if (summary.length < MIN_SUMMARY_LENGTH) {
+				newErrors.summary = `Sammendrag må være minst ${MIN_SUMMARY_LENGTH} tegn`;
+			} else if (summary.length > MAX_SUMMARY_LENGTH) {
+				newErrors.summary = `Sammendrag kan ikke være mer enn ${MAX_SUMMARY_LENGTH} tegn`;
+			}
+		}
+
+		if (touched.content) {
+			if (!content.trim()) {
+				newErrors.content = 'Innhold er påkrevd';
+			} else if (content.length < MIN_CONTENT_LENGTH) {
+				newErrors.content = `Innhold må være minst ${MIN_CONTENT_LENGTH} tegn`;
+			} else if (content.length > MAX_CONTENT_LENGTH) {
+				newErrors.content = `Innhold kan ikke være mer enn ${MAX_CONTENT_LENGTH} tegn`;
+			}
+		}
+
+		if (touched.segments) {
+			if (segmentIds.length === 0) {
+				newErrors.segments = 'Du må velge minst én målgruppe';
+			}
+		}
+
+		errors = newErrors;
+		return Object.keys(newErrors).length === 0;
+	}
+
+	// Validate all fields (used on submit)
+	function validateAll() {
 		const newErrors: Record<string, string> = {};
 
 		if (!title.trim()) {
@@ -119,7 +165,7 @@
 			segments: true
 		};
 
-		if (!validate()) {
+		if (!validateAll()) {
 			return;
 		}
 
@@ -215,33 +261,39 @@
 					{/if}
 				</div>
 
-				<!-- Content -->
-				<div class="form-control">
-					<label class="label" for="content">
-						<span class="label-text font-semibold">Innhold *</span>
-						<span class="label-text-alt text-xs">
-							{content.length}/{MAX_CONTENT_LENGTH}
+			<!-- Content (Markdown Editor) -->
+			<div class="form-control">
+				<div class="label">
+					<span class="label-text font-semibold">Innhold * (Markdown)</span>
+					<span class="label-text-alt text-xs">
+						{content.length}/{MAX_CONTENT_LENGTH}
+					</span>
+				</div>
+				<textarea
+					bind:value={content}
+					oninput={() => {
+						touched.content = true;
+						validate();
+					}}
+					placeholder="Skriv det fulle innholdet her med Markdown..."
+					class="textarea textarea-bordered bg-base-200 h-96 font-mono text-sm"
+					class:textarea-error={touched.content && errors.content}
+					disabled={saving}
+				></textarea>
+				{#if touched.content && errors.content}
+					<label class="label">
+						<span class="label-text-alt text-error flex items-center gap-1">
+							<AlertCircle size={14} />
+							{errors.content}
 						</span>
 					</label>
-					<textarea
-						id="content"
-						bind:value={content}
-						onblur={() => handleBlur('content')}
-						placeholder="Skriv det fulle innholdet her..."
-						class="textarea textarea-bordered h-64 w-full bg-base-200"
-						class:textarea-error={touched.content && errors.content}
-						disabled={saving}
-						maxlength={MAX_CONTENT_LENGTH}
-					></textarea>
-					{#if touched.content && errors.content}
-						<label class="label">
-							<span class="label-text-alt text-error flex items-center gap-1">
-								<AlertCircle size={14} />
-								{errors.content}
-							</span>
-						</label>
-					{/if}
-				</div>
+				{/if}
+				<label class="label">
+					<span class="label-text-alt text-base-content/60 text-xs">
+						Støtter Markdown-formatering (overskrifter, lister, lenker, osv.)
+					</span>
+				</label>
+			</div>
 			</div>
 
 			<!-- Settings Section -->
@@ -341,7 +393,7 @@
 				<button
 					type="submit"
 					class="btn btn-primary gap-2"
-					disabled={saving || (Object.keys(touched).length > 0 && !isValid)}
+					disabled={saving}
 				>
 					{#if saving}
 						<span class="loading loading-spinner loading-sm"></span>

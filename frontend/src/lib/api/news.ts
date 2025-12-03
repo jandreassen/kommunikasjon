@@ -195,11 +195,8 @@ export interface PostWithMeta extends Post {
 /**
  * Mark a post as read (V1: Local state only)
  *
- * TODO: When backend is ready, this should call:
- * POST /api/news/posts/{id}/read
- * with headers: X-Company-ID, X-User-ID
- *
- * For now, only updates local readStore and persists to localStorage
+ * V1: Only updates local readStore and persists to localStorage
+ * TODO V2: Integrate with backend endpoint POST /api/news/posts/{id}/read
  */
 export function markPostAsRead(postId: string): void {
 	// V1: Only update local state
@@ -410,34 +407,60 @@ export async function deleteComment(commentId: string): Promise<boolean> {
 
 /**
  * Create a new post (Admin)
- * V1: Adds to local mock data (in-memory only, resets on refresh)
- * TODO V2: Call backend POST /api/news/posts
+ * V2: Calls backend POST /api/news/posts
  */
 export async function createPost(data: CreatePostRequest): Promise<Post> {
-	// Simulate network delay
-	await delay(400);
+	const url = `${API_BASE_URL}/api/news/posts`;
 
-	// Create new post (mock)
-	const newPost: Post = {
-		id: `post-${Date.now()}`,
+	// Backend requires both 'content' (HTML) and 'contentMarkdown' (Markdown source)
+	// We send markdown in contentMarkdown, and duplicate it to content for validation
+	// Backend will convert markdown to HTML and store both
+	const payload = {
 		title: data.title,
 		summary: data.summary,
-		content: data.content,
+		content: data.content, // Send markdown as content for backward compatibility
+		contentMarkdown: data.content, // Also send as contentMarkdown for new API
 		category: data.category,
 		priority: data.priority,
 		segmentIds: data.segmentIds,
-		isPinned: data.isPinned || false,
-		authorId: 'user-admin',
-		authorName: 'Admin Bruker', // Mock current admin user
-		createdAt: new Date().toISOString(),
-		updatedAt: new Date().toISOString()
+		isPinned: data.isPinned ?? false
 	};
 
-	// Add to mock data (in-memory)
-	const { posts } = await import('./mock-data');
-	posts.unshift(newPost); // Add to beginning
+	console.log('[createPost] Sending POST to:', url);
+	console.log('[createPost] Payload:', payload);
 
-	return newPost;
+	try {
+		const response = await fetch(url, {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				'X-Company-ID': DEV_COMPANY_ID,
+				'X-User-ID': DEV_USER_ID
+			},
+			body: JSON.stringify(payload)
+		});
+
+		console.log('[createPost] Response status:', response.status);
+
+		if (!response.ok) {
+			const errorText = await response.text();
+			console.error('[createPost] Error response:', errorText);
+
+			try {
+				const error: ApiError = JSON.parse(errorText);
+				throw new NewsApiError(response.status, error.error, error.message, error.details);
+			} catch {
+				throw new NewsApiError(response.status, 'UNKNOWN_ERROR', errorText || 'Failed to create post');
+			}
+		}
+
+		const result = await response.json();
+		console.log('[createPost] Success:', result);
+		return result.post;
+	} catch (err) {
+		console.error('[createPost] Exception:', err);
+		throw err;
+	}
 }
 
 export interface CreatePostRequest {
@@ -452,14 +475,60 @@ export interface CreatePostRequest {
 
 /**
  * Update an existing post (Admin)
- * V1: Updates local mock data (in-memory only, resets on refresh)
- * TODO V2: Call backend PATCH /api/news/posts/:id
+ * V2: Calls backend PATCH /api/news/posts/:id with fallback to mock
  */
 export async function updatePost(postId: string, data: UpdatePostRequest): Promise<Post> {
-	// Simulate network delay
-	await delay(400);
+	// Try backend API if configured
+	if (API_BASE_URL) {
+		try {
+			const url = `${API_BASE_URL}/api/news/posts/${postId}`;
 
-	// Update in mock data (in-memory)
+			// If content is provided, it's markdown - send as both fields
+			const payload: any = { ...data };
+			if (data.content) {
+				payload.contentMarkdown = data.content;
+			}
+
+			console.log('[updatePost] Sending PATCH to:', url);
+			console.log('[updatePost] Payload:', payload);
+
+			const response = await fetch(url, {
+				method: 'PATCH',
+				headers: {
+					'Content-Type': 'application/json',
+					'X-Company-ID': DEV_COMPANY_ID,
+					'X-User-ID': DEV_USER_ID
+				},
+				body: JSON.stringify(payload)
+			});
+
+			if (!response.ok) {
+				const errorText = await response.text();
+				console.error('[updatePost] Error response:', errorText);
+
+				try {
+					const error: ApiError = JSON.parse(errorText);
+					throw new NewsApiError(response.status, error.error, error.message, error.details);
+				} catch {
+					throw new NewsApiError(
+						response.status,
+						'UPDATE_ERROR',
+						errorText || 'Failed to update post'
+					);
+				}
+			}
+
+			const result = await response.json();
+			console.log('[updatePost] Success:', result);
+			return result.post;
+		} catch (err) {
+			console.error('[updatePost] Exception:', err);
+			throw err;
+		}
+	}
+
+	// Fallback to mock data
+	await delay(400);
 	const { posts } = await import('./mock-data');
 	const index = posts.findIndex((p) => p.id === postId);
 
@@ -474,7 +543,6 @@ export async function updatePost(postId: string, data: UpdatePostRequest): Promi
 	};
 
 	posts[index] = updatedPost;
-
 	return updatedPost;
 }
 
@@ -490,14 +558,50 @@ export interface UpdatePostRequest {
 
 /**
  * Delete a post (Admin)
- * V1: Removes from local mock data (in-memory only)
- * TODO V2: Call backend DELETE /api/news/posts/:id
+ * V2: Calls backend DELETE /api/news/posts/:id with fallback to mock
  */
 export async function deletePost(postId: string): Promise<boolean> {
-	// Simulate network delay
-	await delay(300);
+	// Try backend API if configured
+	if (API_BASE_URL) {
+		try {
+			const url = `${API_BASE_URL}/api/news/posts/${postId}`;
 
-	// Remove from mock data (in-memory)
+			console.log('[deletePost] Sending DELETE to:', url);
+
+			const response = await fetch(url, {
+				method: 'DELETE',
+				headers: {
+					'X-Company-ID': DEV_COMPANY_ID,
+					'X-User-ID': DEV_USER_ID
+				}
+			});
+
+			if (!response.ok) {
+				const errorText = await response.text();
+				console.error('[deletePost] Error response:', errorText);
+
+				try {
+					const error: ApiError = JSON.parse(errorText);
+					throw new NewsApiError(response.status, error.error, error.message, error.details);
+				} catch {
+					throw new NewsApiError(
+						response.status,
+						'DELETE_ERROR',
+						errorText || 'Failed to delete post'
+					);
+				}
+			}
+
+			console.log('[deletePost] Success');
+			return true;
+		} catch (err) {
+			console.error('[deletePost] Exception:', err);
+			throw err;
+		}
+	}
+
+	// Fallback to mock data
+	await delay(300);
 	const { posts, comments, reactions } = await import('./mock-data');
 	const postIndex = posts.findIndex((p) => p.id === postId);
 
@@ -512,7 +616,7 @@ export async function deletePost(postId: string): Promise<boolean> {
 	const commentIndices = comments
 		.map((c, i) => (c.postId === postId ? i : -1))
 		.filter((i) => i !== -1)
-		.reverse(); // Reverse to delete from end first
+		.reverse();
 	commentIndices.forEach((i) => comments.splice(i, 1));
 
 	const reactionIndices = reactions
