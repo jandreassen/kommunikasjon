@@ -412,14 +412,13 @@ export async function deleteComment(commentId: string): Promise<boolean> {
 export async function createPost(data: CreatePostRequest): Promise<Post> {
 	const url = `${API_BASE_URL}/api/news/posts`;
 
-	// Backend requires both 'content' (HTML) and 'contentMarkdown' (Markdown source)
-	// We send markdown in contentMarkdown, and duplicate it to content for validation
-	// Backend will convert markdown to HTML and store both
+	// Backend expects contentMarkdown (markdown source)
+	// Backend will convert it to HTML and populate content + contentHtml fields
 	const payload = {
 		title: data.title,
 		summary: data.summary,
-		content: data.content, // Send markdown as content for backward compatibility
-		contentMarkdown: data.content, // Also send as contentMarkdown for new API
+		content: data.contentMarkdown, // Backend still validates 'content' field
+		contentMarkdown: data.contentMarkdown, // Primary field for markdown input
 		category: data.category,
 		priority: data.priority,
 		segmentIds: data.segmentIds,
@@ -466,7 +465,7 @@ export async function createPost(data: CreatePostRequest): Promise<Post> {
 export interface CreatePostRequest {
 	title: string;
 	summary: string;
-	content: string;
+	contentMarkdown: string; // Markdown source text
 	category: string;
 	priority: 'normal' | 'important' | 'critical';
 	segmentIds: string[];
@@ -483,10 +482,19 @@ export async function updatePost(postId: string, data: UpdatePostRequest): Promi
 		try {
 			const url = `${API_BASE_URL}/api/news/posts/${postId}`;
 
-			// If content is provided, it's markdown - send as both fields
-			const payload: any = { ...data };
-			if (data.content) {
-				payload.contentMarkdown = data.content;
+			// Build payload - send contentMarkdown if provided
+			const payload: any = {
+				title: data.title,
+				summary: data.summary,
+				category: data.category,
+				priority: data.priority,
+				segmentIds: data.segmentIds,
+				isPinned: data.isPinned
+			};
+
+			// If markdown content is provided, send it as contentMarkdown
+			if (data.contentMarkdown !== undefined) {
+				payload.contentMarkdown = data.contentMarkdown;
 			}
 
 			console.log('[updatePost] Sending PATCH to:', url);
@@ -549,7 +557,7 @@ export async function updatePost(postId: string, data: UpdatePostRequest): Promi
 export interface UpdatePostRequest {
 	title?: string;
 	summary?: string;
-	content?: string;
+	contentMarkdown?: string; // Markdown source text
 	category?: string;
 	priority?: 'normal' | 'important' | 'critical';
 	segmentIds?: string[];

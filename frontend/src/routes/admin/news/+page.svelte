@@ -22,6 +22,9 @@
 	// Delete confirmation state
 	let deleteConfirmId = $state<string | null>(null);
 
+	// Loading skeleton data
+	const skeletonItems = [1, 2, 3];
+
 	// Load posts on mount
 	onMount(async () => {
 		await loadPosts();
@@ -168,7 +171,7 @@
 		<div class="space-y-4">
 			{#if loading}
 				<!-- Loading skeleton -->
-				{#each Array(3) as _}
+				{#each skeletonItems as item (item)}
 					<div class="card bg-base-200 shadow-xl">
 						<div class="card-body">
 							<div class="flex justify-between items-start">

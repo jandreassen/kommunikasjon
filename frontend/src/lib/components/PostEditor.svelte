@@ -14,7 +14,7 @@
 	export interface PostFormData {
 		title: string;
 		summary: string;
-		content: string;
+		contentMarkdown: string; // Markdown source text
 		category: string;
 		priority: PostPriority;
 		segmentIds: string[];
@@ -26,7 +26,8 @@
 	// Form state
 	let title = $state(post?.title || '');
 	let summary = $state(post?.summary || '');
-	let content = $state(post?.content || '');
+	// Try contentMarkdown first, fall back to content for backward compatibility
+	let contentMarkdown = $state(post?.contentMarkdown || post?.content || '');
 	let category = $state(post?.category || 'GENERELT');
 	let priority = $state<PostPriority>(post?.priority || 'normal');
 	let segmentIds = $state<string[]>(post?.segmentIds || []);
@@ -81,13 +82,13 @@
 			}
 		}
 
-		if (touched.content) {
-			if (!content.trim()) {
-				newErrors.content = 'Innhold er påkrevd';
-			} else if (content.length < MIN_CONTENT_LENGTH) {
-				newErrors.content = `Innhold må være minst ${MIN_CONTENT_LENGTH} tegn`;
-			} else if (content.length > MAX_CONTENT_LENGTH) {
-				newErrors.content = `Innhold kan ikke være mer enn ${MAX_CONTENT_LENGTH} tegn`;
+		if (touched.contentMarkdown) {
+			if (!contentMarkdown.trim()) {
+				newErrors.contentMarkdown = 'Innhold er påkrevd';
+			} else if (contentMarkdown.length < MIN_CONTENT_LENGTH) {
+				newErrors.contentMarkdown = `Innhold må være minst ${MIN_CONTENT_LENGTH} tegn`;
+			} else if (contentMarkdown.length > MAX_CONTENT_LENGTH) {
+				newErrors.contentMarkdown = `Innhold kan ikke være mer enn ${MAX_CONTENT_LENGTH} tegn`;
 			}
 		}
 
@@ -121,12 +122,12 @@
 			newErrors.summary = `Sammendrag kan ikke være mer enn ${MAX_SUMMARY_LENGTH} tegn`;
 		}
 
-		if (!content.trim()) {
-			newErrors.content = 'Innhold er påkrevd';
-		} else if (content.length < MIN_CONTENT_LENGTH) {
-			newErrors.content = `Innhold må være minst ${MIN_CONTENT_LENGTH} tegn`;
-		} else if (content.length > MAX_CONTENT_LENGTH) {
-			newErrors.content = `Innhold kan ikke være mer enn ${MAX_CONTENT_LENGTH} tegn`;
+		if (!contentMarkdown.trim()) {
+			newErrors.contentMarkdown = 'Innhold er påkrevd';
+		} else if (contentMarkdown.length < MIN_CONTENT_LENGTH) {
+			newErrors.contentMarkdown = `Innhold må være minst ${MIN_CONTENT_LENGTH} tegn`;
+		} else if (contentMarkdown.length > MAX_CONTENT_LENGTH) {
+			newErrors.contentMarkdown = `Innhold kan ikke være mer enn ${MAX_CONTENT_LENGTH} tegn`;
 		}
 
 		if (segmentIds.length === 0) {
@@ -161,7 +162,7 @@
 		touched = {
 			title: true,
 			summary: true,
-			content: true,
+			contentMarkdown: true,
 			segments: true
 		};
 
@@ -172,7 +173,7 @@
 		const formData: PostFormData = {
 			title: title.trim(),
 			summary: summary.trim(),
-			content: content.trim(),
+			contentMarkdown: contentMarkdown.trim(),
 			category,
 			priority,
 			segmentIds,
@@ -266,25 +267,25 @@
 				<div class="label">
 					<span class="label-text font-semibold">Innhold * (Markdown)</span>
 					<span class="label-text-alt text-xs">
-						{content.length}/{MAX_CONTENT_LENGTH}
+						{contentMarkdown.length}/{MAX_CONTENT_LENGTH}
 					</span>
 				</div>
 				<textarea
-					bind:value={content}
+					bind:value={contentMarkdown}
 					oninput={() => {
-						touched.content = true;
+						touched.contentMarkdown = true;
 						validate();
 					}}
 					placeholder="Skriv det fulle innholdet her med Markdown..."
 					class="textarea textarea-bordered bg-base-200 h-96 font-mono text-sm"
-					class:textarea-error={touched.content && errors.content}
+					class:textarea-error={touched.contentMarkdown && errors.contentMarkdown}
 					disabled={saving}
 				></textarea>
-				{#if touched.content && errors.content}
+				{#if touched.contentMarkdown && errors.contentMarkdown}
 					<label class="label">
 						<span class="label-text-alt text-error flex items-center gap-1">
 							<AlertCircle size={14} />
-							{errors.content}
+							{errors.contentMarkdown}
 						</span>
 					</label>
 				{/if}
